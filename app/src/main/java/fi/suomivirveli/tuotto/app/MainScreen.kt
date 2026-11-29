@@ -368,8 +368,9 @@ fun MethodNote(fairPe: Double) {
                 "• Arvostus: forward-P/E:n oletetaan palautuvan normaaliin P/E:hen (${ReturnModel.fmt1(fairPe)}) viidessä vuodessa (rajattu ±8 %/v).\n" +
                 "• Jos tavoitehinta on: 70 % malli + 30 % tavoitehinnan nousuvara + osinko.\n" +
                 "Napauta yhtiötä nähdäksesi analyysin; sieltä Muokkaa-napilla OP:n luvut ja omat oletukset.\n" +
-                "Maailman parhaat: Yahoo-seulonta ~25 maasta (markkina-arvo > 2 mrd USD, P/E 2–30), 20 parasta analysoidaan täysin.\n\n" +
-                "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance. Ei sijoitusneuvontaa.",
+                "Maailman parhaat: Yahoo-seulonta 26 maasta (markkina-arvo > 2 mrd USD, P/E 2–30), 40 parasta analysoidaan täysin; mukaan vain luotettavat.\n\n" +
+                "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance. Ei sijoitusneuvontaa.\n\n" +
+                "© 2026 Rauno Asp. Kaikki oikeudet pidätetään. Versio ${BuildConfig.VERSION_NAME}",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

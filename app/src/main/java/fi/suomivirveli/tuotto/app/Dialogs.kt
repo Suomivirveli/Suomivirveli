@@ -141,6 +141,7 @@ fun SettingsDialog(fairPe: Double, onDismiss: () -> Unit, onSave: (Double) -> Un
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumField("Normaali P/E kaikille yhtiöille", pe) { pe = it }
                 Text("Pitkän aikavälin keskimääräinen P/E Euroopassa on noin 13–16.", fontSize = 12.sp)
+                Text("© 2026 Rauno Asp. Kaikki oikeudet pidätetään.", fontSize = 11.sp)
                 TextButton(onClick = { if (confirmReset) onReset() else confirmReset = true }) {
                     Text(if (confirmReset) "Vahvista: palauta oletussalkku" else "Palauta oletussalkku")
                 }

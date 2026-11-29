@@ -86,3 +86,6 @@ Ruutukaappaus oikeasta sovelluksesta (Robolectric, hakee datan verkosta):
 Live-tarkistus Inderes-hausta: `./gradlew -PcoreOnly=true -Plive=true :core:test --tests '*LiveInderesCheck*'`
 
 Data: Inderes.fi, OP (käsin), Yahoo Finance (epävirallinen rajapinta), VIX varalla Cboe. Ei sijoitusneuvontaa.
+
+---
+© 2026 Rauno Asp. Kaikki oikeudet pidätetään. Katso [LICENSE](LICENSE).

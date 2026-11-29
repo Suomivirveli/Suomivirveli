@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Rauno Asp. All rights reserved.
 package fi.suomivirveli.tuotto
 
 import kotlinx.coroutines.Dispatchers
