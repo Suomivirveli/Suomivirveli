@@ -1,0 +1,318 @@
+package fi.suomivirveli.tuotto.app
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fi.suomivirveli.tuotto.Analysis
+import fi.suomivirveli.tuotto.Holding
+import fi.suomivirveli.tuotto.ReturnModel
+import fi.suomivirveli.tuotto.Severity
+import fi.suomivirveli.tuotto.VixInfo
+import fi.suomivirveli.tuotto.VixZone
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(vm: MainViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<Holding?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+
+    // Yhtiöt, joita ei vielä ole analysoitu (esim. juuri lisätyt), näytetään listan lopussa.
+    val analyzedIds = state.analyses.map { it.holding.id }.toSet()
+    val pending = state.holdings.filterNot { it.id in analyzedIds }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Tuotto-odotukset", fontWeight = FontWeight.Bold)
+                        state.updatedAt?.let { Text("Päivitetty $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, "Asetukset") }
+                    IconButton(onClick = { vm.refresh() }) { Icon(Icons.Filled.Refresh, "Päivitä") }
+                },
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { adding = true },
+                icon = { Icon(Icons.Filled.Add, null) },
+                text = { Text("Lisää yhtiö") },
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            LazyColumn(
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item { VixCard(state.vix, state.vixError) }
+                item {
+                    Text(
+                        "Yhtiöt – paras tuotto-odotus ensin",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                    )
+                }
+                itemsIndexed(state.analyses, key = { _, a -> a.holding.id }) { i, a ->
+                    AnalysisCard(rank = i + 1, a = a, onClick = { editing = a.holding })
+                }
+                items(pending, key = { "p-" + it.id }) { h ->
+                    Card(Modifier.fillMaxWidth().clickable { editing = h }) {
+                        Text("${h.name} (${h.symbol}) – odottaa päivitystä…", Modifier.padding(16.dp))
+                    }
+                }
+                item { MethodNote(state.defaultFairPe) }
+            }
+        }
+    }
+
+    if (adding) {
+        HoldingDialog(null, onDismiss = { adding = false }, onSave = { vm.saveHolding(it); adding = false }, onDelete = null)
+    }
+    editing?.let { h ->
+        HoldingDialog(h, onDismiss = { editing = null }, onSave = { vm.saveHolding(it); editing = null },
+            onDelete = { vm.deleteHolding(h.id); editing = null })
+    }
+    if (settings) {
+        SettingsDialog(state.defaultFairPe, onDismiss = { settings = false },
+            onSave = { vm.setDefaultFairPe(it); settings = false },
+            onReset = { vm.resetToDefaults(); settings = false })
+    }
+}
+
+fun returnColor(v: Double?): Color = when {
+    v == null -> Color.Gray
+    v >= 0.10 -> Positive
+    v >= 0.06 -> Color(0xFF8BC34A)
+    v >= 0.0 -> WarnColor
+    else -> Negative
+}
+
+@Composable
+fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit) {
+    val e = a.expected
+    val f = a.fundamentals
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(30.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Text("$rank", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(a.holding.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    val px = f?.price?.let { "${ReturnModel.fmt2(it)} ${f?.currency ?: ""}" } ?: "–"
+                    Text("${a.holding.symbol} · $px", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        e.total?.let { ReturnModel.pct(it) } ?: "n/a",
+                        color = returnColor(e.total), fontWeight = FontWeight.Bold, fontSize = 24.sp,
+                    )
+                    Text("odotus / vuosi", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            if (a.risks.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                RiskBanner(a)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Metric("Osinko", e.dividendPart)
+                Metric("Kasvu", e.growthPart)
+                Metric("Arvostus", e.valuationPart)
+                Metric("Analyytikot", e.analystReturn)
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(6.dp))
+            val line = buildList {
+                f?.forwardPe?.let { add("Fwd P/E ${ReturnModel.fmt1(it)}") }
+                f?.trailingPe?.let { add("P/E ${ReturnModel.fmt1(it)}") }
+                f?.evToEbitda?.let { add("EV/EBITDA ${ReturnModel.fmt1(it)}") }
+                f?.targetMeanPrice?.let { add("Tavoite ${ReturnModel.fmt2(it)} (${f?.analystCount ?: 0} anal.)") }
+                a.ownReturn?.let { add("Oma tuotto ${ReturnModel.pct(it)}") }
+            }.joinToString(" · ")
+            if (line.isNotEmpty()) Text(line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            e.explanation.drop(if (f?.forwardPe != null) 1 else 0).forEach {
+                Text("ℹ $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            a.holding.note?.let { Text("📝 $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            a.error?.let { Text("Virhe: $it", fontSize = 11.sp, color = Negative) }
+        }
+    }
+}
+
+@Composable
+fun Metric(label: String, v: Double?) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(v?.let { ReturnModel.pct(it) } ?: "–", fontWeight = FontWeight.SemiBold,
+            color = if (v == null) Color.Gray else if (v >= 0) Positive else Negative)
+    }
+}
+
+@Composable
+fun RiskBanner(a: Analysis) {
+    val high = a.hasHighRisk
+    val color = if (high) DangerColor else WarnColor
+    Column(
+        Modifier.fillMaxWidth()
+            .background(color.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+            .padding(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null, tint = color, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (high) "RISKIVAROITUS – VAKAVA" else "Riskivaroitus", color = color, fontWeight = FontWeight.Bold)
+        }
+        a.risks.forEach { r ->
+            Text(
+                "• ${r.reason}",
+                fontSize = 13.sp,
+                color = if (r.severity == Severity.HIGH) DangerColor else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+fun VixCard(v: VixInfo?, error: String?) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("VIX – pelkoindeksi (tankkausajankohta)", fontWeight = FontWeight.Bold)
+            if (v == null) {
+                Text(error?.let { "VIX-haku epäonnistui: $it" } ?: "Haetaan…", fontSize = 13.sp)
+                return@Column
+            }
+            val zoneColor = when (v.zone) {
+                VixZone.CALM -> Color(0xFF7FA7D9)
+                VixZone.NORMAL -> Color(0xFFB0B0B0)
+                VixZone.ELEVATED -> WarnColor
+                VixZone.PANIC -> Positive
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(ReturnModel.fmt2(v.current), fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        v.previousClose?.let {
+                            val ch = v.current / it - 1
+                            Text("  ${ReturnModel.pct(ch)}", color = if (ch >= 0) Negative else Positive, fontSize = 14.sp)
+                        }
+                    }
+                    Text(v.zone.label, color = zoneColor, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Tankkauspisteet", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${v.buyScore}/100", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = zoneColor)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Sparkline(v.history, zoneColor, Modifier.fillMaxWidth().height(56.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(v.zone.advice, fontSize = 13.sp)
+            Text(
+                "1 v keskiarvo ${ReturnModel.fmt1(v.average1y)} · nykytaso korkeampi kuin ${ReturnModel.pct0(v.percentile1y)} vuoden päivistä",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Rajat: <15 tyyni · 15–20 normaali · 20–30 kohonnut · ≥30 paniikki",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun Sparkline(values: List<Double>, color: Color, modifier: Modifier) {
+    if (values.size < 2) return
+    Canvas(modifier) {
+        val min = values.min()
+        val max = values.max()
+        val span = (max - min).takeIf { it > 0 } ?: 1.0
+        val stepX = size.width / (values.size - 1)
+        fun y(v: Double) = (size.height - ((v - min) / span) * size.height).toFloat()
+        // 20:n raja katkoviivan sijaan ohuena viivana
+        if (20.0 in min..max) {
+            drawLine(Color.Gray.copy(alpha = 0.5f), Offset(0f, y(20.0)), Offset(size.width, y(20.0)), strokeWidth = 1f)
+        }
+        val path = Path()
+        values.forEachIndexed { i, v -> if (i == 0) path.moveTo(0f, y(v)) else path.lineTo(i * stepX, y(v)) }
+        drawPath(path, color, style = Stroke(width = 2.5f))
+    }
+}
+
+@Composable
+fun MethodNote(fairPe: Double) {
+    Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+        Text("Laskentatapa", fontWeight = FontWeight.Bold)
+        Text(
+            "Tuotto-odotus (vuosittain, ~5 v) = ennustettu osinkotuotto + tuloskasvu + arvostuskertoimen muutos.\n" +
+                "• Kasvu: puolet analyytikoiden ensi vuoden EPS-kasvuennusteesta + puolet pitkän aikavälin 3 %:sta (rajattu −10…+15 %).\n" +
+                "• Arvostus: forward-P/E:n oletetaan palautuvan normaaliin P/E:hen (${ReturnModel.fmt1(fairPe)}) viidessä vuodessa (rajattu ±8 %/v).\n" +
+                "• Jos ≥3 analyytikkoa: 70 % malli + 30 % analyytikoiden tavoitehinta + osinko.\n" +
+                "Napauta yhtiötä muuttaaksesi omia oletuksia (P/E, kasvu, osinko).\n\n" +
+                "Data: Yahoo Finance (viive mahdollinen). Ei sijoitusneuvontaa – mallit ovat yksinkertaistuksia.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

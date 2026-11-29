@@ -1,0 +1,171 @@
+package fi.suomivirveli.tuotto
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/**
+ * Hakee tiedot Yahoo Financen julkisista (epävirallisista) rajapinnoista.
+ * quoteSummary vaatii evästeen + "crumb"-tunnisteen; jos se epäonnistuu, käytetään
+ * pelkkää kurssidataa (chart), jolloin tuotto-odotus voidaan laskea omilla syötteillä.
+ */
+class YahooClient(client: OkHttpClient? = null) {
+    private val cookieStore = mutableMapOf<String, Cookie>()
+    private val jar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            synchronized(cookieStore) { cookies.forEach { cookieStore[it.name + "@" + it.domain] = it } }
+        }
+        override fun loadForRequest(url: HttpUrl): List<Cookie> =
+            synchronized(cookieStore) { cookieStore.values.filter { it.matches(url) } }
+    }
+    private val http: OkHttpClient = (client?.newBuilder() ?: OkHttpClient.Builder())
+        .cookieJar(jar)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+    private val json = Json { ignoreUnknownKeys = true }
+    @Volatile private var crumb: String? = null
+
+    private fun get(url: String): Pair<Int, String> {
+        val req = Request.Builder().url(url)
+            .header("User-Agent", UA)
+            .header("Accept", "application/json,text/plain,*/*")
+            .build()
+        http.newCall(req).execute().use { return it.code to (it.body?.string() ?: "") }
+    }
+
+    private fun ensureCrumb(): String? {
+        crumb?.let { return it }
+        runCatching { get("https://fc.yahoo.com/") }
+        val (code, body) = runCatching { get("https://query2.finance.yahoo.com/v1/test/getcrumb") }.getOrNull() ?: return null
+        val c = body.trim()
+        if (code == 200 && c.isNotEmpty() && !c.startsWith("{") && !c.contains("<") && c.length < 40) {
+            crumb = c
+            return c
+        }
+        return null
+    }
+
+    /** Hakee tunnusluvut. Heittää poikkeuksen, jos edes kurssia ei saada. */
+    fun fundamentals(symbol: String): Fundamentals {
+        val modules = "price,summaryDetail,financialData,defaultKeyStatistics,earningsTrend,assetProfile"
+        val enc = URLEncoder.encode(symbol, "UTF-8")
+        for (attempt in 0..1) {
+            val c = ensureCrumb()
+            val url = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/$enc?modules=$modules" +
+                (c?.let { "&crumb=" + URLEncoder.encode(it, "UTF-8") } ?: "")
+            val (code, body) = runCatching { get(url) }.getOrNull() ?: break
+            if (code == 200) {
+                parseQuoteSummary(symbol, body)?.let { return it }
+                break
+            }
+            if (code == 401 || code == 403) { crumb = null; continue }
+            break
+        }
+        // Varasuunnitelma: pelkkä kurssi chart-rajapinnasta
+        val chart = chart(symbol, "1y")
+        return Fundamentals(
+            symbol = symbol,
+            price = chart.last,
+            currency = chart.currency,
+            fiftyTwoWeekHigh = chart.closes.maxOrNull(),
+            fiftyTwoWeekLow = chart.closes.minOrNull(),
+        )
+    }
+
+    data class Chart(val last: Double, val previousClose: Double?, val closes: List<Double>, val currency: String?)
+
+    fun chart(symbol: String, range: String = "1y"): Chart {
+        val enc = URLEncoder.encode(symbol, "UTF-8")
+        val (code, body) = get("https://query1.finance.yahoo.com/v8/finance/chart/$enc?range=$range&interval=1d")
+        if (code != 200) error("Kurssihaku epäonnistui ($symbol, HTTP $code)")
+        return parseChart(body) ?: error("Kurssidataa ei löytynyt ($symbol)")
+    }
+
+    fun vix(): VixInfo {
+        val c = chart("^VIX", "1y")
+        return ReturnModel.vixInfo(c.closes, c.last, c.previousClose)
+    }
+
+    fun parseChart(body: String): Chart? {
+        val root = json.parseToJsonElement(body).obj ?: return null
+        val result = root["chart"].obj?.get("result").arr?.firstOrNull().obj ?: return null
+        val meta = result["meta"].obj
+        val closes = result["indicators"].obj?.get("quote").arr?.firstOrNull().obj?.get("close").arr
+            ?.mapNotNull { it.num } ?: emptyList()
+        val last = meta?.get("regularMarketPrice").num ?: closes.lastOrNull() ?: return null
+        val prev = meta?.get("chartPreviousClose").num?.takeIf { closes.size <= 1 }
+            ?: closes.dropLast(1).lastOrNull()
+        return Chart(last, prev, closes, meta?.get("currency").str)
+    }
+
+    fun parseQuoteSummary(symbol: String, body: String): Fundamentals? {
+        val root = json.parseToJsonElement(body).obj ?: return null
+        val r = root["quoteSummary"].obj?.get("result").arr?.firstOrNull().obj ?: return null
+        val price = r["price"].obj
+        val sd = r["summaryDetail"].obj
+        val fd = r["financialData"].obj
+        val ks = r["defaultKeyStatistics"].obj
+        val ap = r["assetProfile"].obj
+        val trend = r["earningsTrend"].obj?.get("trend").arr
+        val nextYear = trend?.mapNotNull { it.obj }?.firstOrNull { it["period"].str == "+1y" }
+
+        val px = price?.get("regularMarketPrice").raw ?: fd?.get("currentPrice").raw
+        return Fundamentals(
+            symbol = symbol,
+            price = px,
+            currency = price?.get("currency").str ?: sd?.get("currency").str,
+            sector = ap?.get("sector").str,
+            forwardPe = ks?.get("forwardPE").raw ?: sd?.get("forwardPE").raw,
+            trailingPe = sd?.get("trailingPE").raw,
+            forwardEps = ks?.get("forwardEps").raw,
+            trailingEps = ks?.get("trailingEps").raw,
+            dividendYield = sd?.get("dividendYield").raw ?: sd?.get("trailingAnnualDividendYield").raw,
+            payoutRatio = sd?.get("payoutRatio").raw,
+            debtToEquity = fd?.get("debtToEquity").raw,
+            currentRatio = fd?.get("currentRatio").raw,
+            freeCashflow = fd?.get("freeCashflow").raw,
+            totalDebt = fd?.get("totalDebt").raw,
+            totalCash = fd?.get("totalCash").raw,
+            ebitda = fd?.get("ebitda").raw,
+            revenueGrowth = fd?.get("revenueGrowth").raw,
+            earningsGrowth = fd?.get("earningsGrowth").raw,
+            profitMargins = fd?.get("profitMargins").raw,
+            evToEbitda = ks?.get("enterpriseToEbitda").raw,
+            targetMeanPrice = fd?.get("targetMeanPrice").raw,
+            analystCount = fd?.get("numberOfAnalystOpinions").raw?.toInt(),
+            recommendationMean = fd?.get("recommendationMean").raw,
+            growthNextYear = nextYear?.get("growth").raw,
+            fiftyTwoWeekHigh = sd?.get("fiftyTwoWeekHigh").raw,
+            fiftyTwoWeekLow = sd?.get("fiftyTwoWeekLow").raw,
+        )
+    }
+
+    companion object {
+        const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+    }
+}
+
+// ---- JSON-apurit
+internal val JsonElement?.obj: JsonObject? get() = this as? JsonObject
+internal val JsonElement?.arr: JsonArray? get() = this as? JsonArray
+internal val JsonElement?.str: String? get() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+internal val JsonElement?.num: Double? get() = (this as? JsonPrimitive)?.takeIf { this !is JsonNull && !it.isString }?.doubleOrNull
+/** Yahoo palauttaa luvut muodossa {"raw": 1.2, "fmt": "1.20"} tai suoraan lukuna. */
+internal val JsonElement?.raw: Double? get() = when (this) {
+    is JsonObject -> this["raw"].num
+    is JsonPrimitive -> num
+    else -> null
+}?.takeIf { !it.isNaN() && !it.isInfinite() }
+
