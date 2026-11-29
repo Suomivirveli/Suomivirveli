@@ -46,9 +46,14 @@ nettovelka/EBITDA > 3,5x, current ratio < 0,8, negatiivinen vapaa kassavirta, ku
 analyytikkokonsensus myy, Inderes/OP-suositus Myy, Inderes/OP EPS-ennuste laskee ≥ 15 % ensi vuonna,
 Inderesin liiketoimintariski 4/4. (Velkamittarit ohitetaan pankeilta ja vakuuttajilta.)
 
+## Varoitukselliset yhtiöt
+Listan otsikon **Piilota ⚠ / Näytä ⚠** -napilla voi piilottaa riskivaroitukselliset yhtiöt.
+Valinta tallentuu; sijoitusnumerot pysyvät koko salkun järjestyksen mukaisina.
+
 ## VIX
-<15 tyyni · 15–20 normaali · 20–30 kohonnut (lisää osissa) · ≥30 paniikki (historiallisesti hyvä tankkaushetki).
-Tankkauspisteet 0–100 = 60 % VIX-taso + 40 % sijoitus vuoden vaihteluvälissä.
+<15 tyyni · 15–20 normaali · 20–30 kohonnut (lisää osissa) · **≥30 OSTA** · **≥50 HUUTAVA OSTA**.
+Tankkauspisteet: ≥30 vähintään 80/100, ≥50 aina 100/100.
+Muuten tankkauspisteet 0–100 = 60 % VIX-taso + 40 % sijoitus vuoden vaihteluvälissä.
 
 ## Ulkomaiset listaukset
 Jos yhtiön Helsingin listauksella ei ole Yahoossa ennusteita, yhtiölle voi antaa erillisen

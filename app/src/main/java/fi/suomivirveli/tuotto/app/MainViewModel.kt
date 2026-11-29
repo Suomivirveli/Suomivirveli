@@ -36,6 +36,8 @@ data class UiState(
     val loading: Boolean = false,
     val updatedAt: String? = null,
     val defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
+    /** Näytetäänkö riskivaroitukselliset yhtiöt listassa. */
+    val showWarned: Boolean = true,
 )
 
 data class SearchState(
@@ -137,7 +139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             ?: DefaultPortfolio.holdings
         val fairPe = prefs.getFloat(KEY_FAIR_PE, ReturnModel.DEFAULT_FAIR_PE.toFloat()).toDouble()
-        _state.update { it.copy(holdings = holdings, defaultFairPe = fairPe) }
+        _state.update { it.copy(holdings = holdings, defaultFairPe = fairPe, showWarned = prefs.getBoolean(KEY_SHOW_WARNED, true)) }
         refresh()
     }
 
@@ -175,6 +177,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { s -> s.copy(analyses = s.analyses.filterNot { it.holding.id == id }) }
     }
 
+    fun setShowWarned(show: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_WARNED, show).apply()
+        _state.update { it.copy(showWarned = show) }
+    }
+
     fun setDefaultFairPe(v: Double) {
         prefs.edit().putFloat(KEY_FAIR_PE, v.toFloat()).apply()
         _state.update { it.copy(defaultFairPe = v) }
@@ -194,5 +201,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         private const val KEY_HOLDINGS = "holdings_v1"
         private const val KEY_FAIR_PE = "fair_pe"
+        private const val KEY_SHOW_WARNED = "show_warned"
     }
 }

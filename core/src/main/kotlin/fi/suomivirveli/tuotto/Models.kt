@@ -144,7 +144,8 @@ enum class VixZone(val label: String, val advice: String) {
     CALM("Matala pelko", "Markkina tyyni ja usein kalliimpi. Osta maltillisesti / säännöllisesti."),
     NORMAL("Normaali", "Tavallinen markkinatilanne. Jatka suunnitelman mukaan."),
     ELEVATED("Kohonnut pelko", "Hyvä hetki lisätä osissa – hinnat usein alennuksessa."),
-    PANIC("Paniikki", "Historiallisesti erinomainen tankkaushetki. Osta porrastetusti, pidä kassaa varalla."),
+    PANIC("Paniikki – OSTA", "VIX yli 30: OSTA. Historiallisesti erinomainen tankkaushetki – osta porrastetusti."),
+    EXTREME("Äärimmäinen paniikki – HUUTAVA OSTA", "VIX yli 50: HUUTAVA OSTA. Näin korkeita lukemia on nähty vain suurimmissa kriiseissä – tankkaa reilusti."),
 }
 
 data class VixInfo(

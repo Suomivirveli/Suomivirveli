@@ -29,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,15 +113,43 @@ fun MainScreen(vm: MainViewModel) {
                     WorldScreenCard(screen, onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
                         onOpen = { detail = it; detailFromScreen = true })
                 }
+                val warnedCount = state.analyses.count { it.risks.isNotEmpty() }
                 item {
-                    Text(
-                        "Yhtiöt – paras tuotto-odotus ensin",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Yhtiöt – paras tuotto-odotus ensin",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (warnedCount > 0) {
+                            FilterChip(
+                                selected = !state.showWarned,
+                                onClick = { vm.setShowWarned(!state.showWarned) },
+                                label = {
+                                    Text(if (state.showWarned) "Piilota ⚠ ($warnedCount)" else "Näytä ⚠ ($warnedCount)", fontSize = 12.sp)
+                                },
+                                leadingIcon = { Icon(Icons.Filled.Warning, null, modifier = Modifier.size(16.dp)) },
+                            )
+                        }
+                    }
                 }
-                itemsIndexed(state.analyses, key = { _, a -> a.holding.id }) { i, a ->
-                    AnalysisCard(rank = i + 1, a = a, onClick = { detail = a; detailFromScreen = false })
+                if (!state.showWarned && warnedCount > 0) {
+                    item {
+                        Text(
+                            "$warnedCount riskivaroituksellista yhtiötä piilotettu. Sijoitusnumerot ovat koko salkun järjestyksestä.",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
+                // Sijoitusnumero lasketaan koko listasta, jotta se ei muutu piilotettaessa
+                val ranked = state.analyses.mapIndexed { i, a -> i + 1 to a }
+                    .filter { (_, a) -> state.showWarned || a.risks.isEmpty() }
+                items(ranked, key = { it.second.holding.id }) { (rank, a) ->
+                    AnalysisCard(rank = rank, a = a, onClick = { detail = a; detailFromScreen = false })
                 }
                 items(pending, key = { "p-" + it.id }) { h ->
                     Card(Modifier.fillMaxWidth().clickable { editing = h }) {
@@ -306,6 +335,7 @@ fun VixCard(v: VixInfo?, error: String?) {
                 VixZone.NORMAL -> Color(0xFFB0B0B0)
                 VixZone.ELEVATED -> WarnColor
                 VixZone.PANIC -> Positive
+                VixZone.EXTREME -> Color(0xFF00E676)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -331,7 +361,7 @@ fun VixCard(v: VixInfo?, error: String?) {
                 "1 v keskiarvo ${ReturnModel.fmt1(v.average1y)} · nykytaso korkeampi kuin ${ReturnModel.pct0(v.percentile1y)} vuoden päivistä",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text("Rajat: <15 tyyni · 15–20 normaali · 20–30 kohonnut · ≥30 paniikki",
+            Text("Rajat: <15 tyyni · 15–20 normaali · 20–30 kohonnut · ≥30 OSTA · ≥50 HUUTAVA OSTA",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

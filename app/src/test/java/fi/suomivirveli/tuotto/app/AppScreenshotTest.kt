@@ -39,6 +39,29 @@ class AppScreenshotTest {
         File(dir, "main.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test fun hideWarned() {
+        val dir = System.getProperty("screenshotDir") ?: return
+        if (System.getProperty("screenshot") != "true") return
+        rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Piilota ⚠", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(timeoutMillis = 60_000) { rule.onAllNodesWithText("Valmet").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Piilota ⚠", substring = true).performClick()
+        rule.waitForIdle()
+        check(rule.onAllNodesWithText("Valmet").fetchSemanticsNodes().isEmpty()) { "Valmet (varoitus) ei piiloutunut" }
+        check(rule.onAllNodesWithText("Kalmar").fetchSemanticsNodes().isNotEmpty()) { "Kalmar (ei varoitusta) katosi" }
+        check(rule.onAllNodesWithText("Näytä ⚠", substring = true).fetchSemanticsNodes().isNotEmpty())
+        lateinit var bmp: Bitmap
+        rule.runOnUiThread {
+            val v = rule.activity.window.decorView
+            bmp = Bitmap.createBitmap(v.width, minOf(v.height, 3400), Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+        }
+        File(dir, "hidden.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // takaisin näkyviin
+        rule.onNodeWithText("Näytä ⚠", substring = true).performClick()
+        rule.waitForIdle()
+        check(rule.onAllNodesWithText("Valmet").fetchSemanticsNodes().isNotEmpty()) { "Valmet ei palannut" }
+    }
+
     @Test fun worldScreener() {
         val dir = System.getProperty("screenshotDir") ?: return
         if (System.getProperty("screenshot") != "true") return

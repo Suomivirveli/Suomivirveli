@@ -261,6 +261,7 @@ object ReturnModel {
         val below = if (hist.isEmpty()) 0.5 else hist.count { it < current }.toDouble() / hist.size
         val avg = if (hist.isEmpty()) current else hist.average()
         val zone = when {
+            current >= 50 -> VixZone.EXTREME
             current >= 30 -> VixZone.PANIC
             current >= 20 -> VixZone.ELEVATED
             current >= 15 -> VixZone.NORMAL
@@ -268,7 +269,11 @@ object ReturnModel {
         }
         // Pisteet: 60 % absoluuttinen taso (12 -> 0, 40 -> 100), 40 % vuoden persentiili
         val levelScore = ((current - 12) / (40 - 12)).coerceIn(0.0, 1.0)
-        val score = ((0.6 * levelScore + 0.4 * below) * 100).toInt().coerceIn(0, 100)
+        val score = when {
+            current >= 50 -> 100                                   // huutava osta
+            current >= 30 -> maxOf(80, ((0.6 * levelScore + 0.4 * below) * 100).toInt()) // osta
+            else -> ((0.6 * levelScore + 0.4 * below) * 100).toInt()
+        }.coerceIn(0, 100)
         return VixInfo(current, previousClose, hist, below, avg, zone, score)
     }
 

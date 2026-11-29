@@ -65,6 +65,10 @@ class ReturnModelTest {
         assertEquals(VixZone.PANIC, v.zone)
         assertTrue(v.buyScore > 70)
         assertEquals(VixZone.CALM, ReturnModel.vixInfo(listOf(14.0, 20.0), 13.0, null).zone)
+        val x = ReturnModel.vixInfo(List(250) { 20.0 }, 55.0, 45.0)
+        assertEquals(VixZone.EXTREME, x.zone)
+        assertEquals(100, x.buyScore)
+        assertTrue(ReturnModel.vixInfo(List(250) { 40.0 }, 30.5, 29.0).buyScore >= 80)
     }
 
     @Test fun parsesQuoteSummary() {
