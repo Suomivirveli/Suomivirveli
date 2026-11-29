@@ -26,13 +26,19 @@ class ScreenerTest {
     }
 
     @Test fun eligibilityRejectsAdrCurrencyMismatch() {
-        val ok = Fundamentals("A", price = 10.0, forwardPe = 10.0, trailingPe = 12.0, analystCount = 5, dividendYield = 0.03)
+        val ok = Fundamentals("A", price = 10.0, forwardPe = 10.0, trailingPe = 12.0, analystCount = 5, dividendYield = 0.03,
+            freeCashflow = 1e9, debtToEquity = 50.0, sector = "Industrials")
         val s = WorldScreener()
         assertTrue(s.eligible(ReturnModel.analyze(Holding("a", "A", "A"), ok)))
         // ADR: ennuste-P/E 1,5 vs toteutunut 13 -> hylätään
         assertTrue(!s.eligible(ReturnModel.analyze(Holding("b", "B", "B"), ok.copy(forwardPe = 1.5, trailingPe = 13.0))))
         // liian vähän analyytikoita
         assertTrue(!s.eligible(ReturnModel.analyze(Holding("c", "C", "C"), ok.copy(analystCount = 2))))
+        // yksikin varoitus (kurssi -50 % huipusta) -> hylätään
+        assertTrue(!s.eligible(ReturnModel.analyze(Holding("d", "D", "D"), ok.copy(fiftyTwoWeekHigh = 20.0))))
+        // riskitiedot puuttuvat -> hylätään (paitsi rahoitusyhtiöt velan osalta)
+        assertTrue(!s.eligible(ReturnModel.analyze(Holding("e", "E", "E"), ok.copy(freeCashflow = null))))
+        assertTrue(s.eligible(ReturnModel.analyze(Holding("f", "F", "F"), ok.copy(debtToEquity = null, sector = "Financial Services"))))
     }
 
     @Test fun cleansNames() {

@@ -68,7 +68,7 @@ class WorldScreener(
 
         val shortlist = rows.mapNotNull { r -> quickScore(r, fairPe)?.let { r to it } }
             .sortedByDescending { it.second }
-            .take(40)
+            .take(80)
             .map { it.first }
 
         var analysed = 0
@@ -103,15 +103,19 @@ class WorldScreener(
     }
 
     /**
-     * Parhaiden listalle kelpaa vain luotettava tulos:
-     *  - ei vakavaa riskivaroitusta ja enintään yksi muu varoitus
+     * Parhaiden listalle kelpaa vain luotettava ja riskitön tulos:
+     *  - EI YHTÄÄN riskivaroitusta
+     *  - riskiarvioon tarvittavat tiedot saatavilla (vapaa kassavirta; muilta kuin rahoitusyhtiöiltä
+     *    myös velka), ettei puuttuva data näytä riskittömältä
      *  - vähintään 3 analyytikkoa (Yahoo) tai Inderes-ennusteet
      *  - ennuste-P/E vähintään 4 eikä alle puolet toteutuneesta P/E:stä
      *    (suojaa ADR-listausten valuuttavirheiltä, joissa kurssi ja tulos ovat eri valuutoissa)
      */
     fun eligible(a: Analysis): Boolean {
-        if (a.expected.total == null || a.hasHighRisk || a.risks.size > 1) return false
+        if (a.expected.total == null || a.risks.isNotEmpty()) return false
         val f = a.fundamentals ?: return false
+        val financial = f.sector?.contains("Financial", ignoreCase = true) == true
+        if (!financial && (f.freeCashflow == null || (f.debtToEquity == null && f.totalDebt == null))) return false
         val pe = a.expected.forwardPe ?: return false
         if (pe < 4) return false
         f.trailingPe?.let { if (it > 0 && pe < it * 0.5) return false }

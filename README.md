@@ -71,9 +71,10 @@ Tulokset ilmestyvät kirjoittaessa; napauta oikeaa. Sovellus täydentää automa
 ## Maailman parhaat tuotto-odotukset (valinnainen)
 Kortti **🌍 Maailman parhaat** → *Etsi 4 parasta*:
 1. Yahoo-osakeseulonta 26 maasta: kunkin maan suurimmat yhtiöt (markkina-arvo > 2 mrd USD, P/E 2–30).
-2. Pikapisteytys samalla kaavalla (osinko + kasvu + arvostus), 40 parasta täyteen analyysiin
+2. Pikapisteytys samalla kaavalla (osinko + kasvu + arvostus), 80 parasta täyteen analyysiin
    (Yahoo-tunnusluvut, pohjoismaisille myös Inderes).
-3. Listalle vain luotettavat: ≥ 3 analyytikkoa tai Inderes, ei vakavaa riskiä, enintään yksi varoitus,
+3. Listalle vain riskittömät ja luotettavat: EI YHTÄÄN riskivaroitusta, riskiarvion tiedot saatavilla
+   (vapaa kassavirta, velka – rahoitusyhtiöiltä ei velkaa), ≥ 3 analyytikkoa tai Inderes,
    ennuste-P/E ≥ 4 eikä alle puolet toteutuneesta (suojaa ADR-listausten valuuttavirheiltä).
    Sama yhtiö useassa pörssissä näytetään kerran.
 

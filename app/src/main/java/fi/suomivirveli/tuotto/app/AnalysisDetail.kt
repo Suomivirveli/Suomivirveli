@@ -87,7 +87,7 @@ fun WorldScreenCard(s: ScreenState, onRun: () -> Unit, onCancel: () -> Unit, onO
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
-            Text("Seuloo 26 maan pörssit (yli 2 mrd USD yhtiöt) ja analysoi 40 parasta ehdokasta samalla mallilla kuin oman salkkusi. Mukaan vain luotettavat: ≥3 analyytikkoa tai Inderes, ei vakavia riskejä, enintään yksi varoitus.",
+            Text("Seuloo 26 maan pörssit (yli 2 mrd USD yhtiöt) ja analysoi 80 parasta ehdokasta samalla mallilla kuin oman salkkusi. Mukaan vain yhtiöt, joilla EI ole yhtään riskivaroitusta ja joista on riittävät tiedot (≥3 analyytikkoa tai Inderes).",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             when {
