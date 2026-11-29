@@ -16,11 +16,24 @@ android {
         versionName = "1.0"
     }
 
+    // Pysyvä allekirjoitusavain: GitHub Actions purkaa sen salaisuudesta SIGNING_KEYSTORE_BASE64
+    // ja asettaa polun ympäristömuuttujaan SIGNING_KEYSTORE_PATH. Ilman sitä käytetään koneen debug-avainta.
+    val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")?.takeIf { file(it).exists() }
+    signingConfigs {
+        if (keystorePath != null) {
+            create("stable") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Allekirjoitetaan debug-avaimella, jotta APK on suoraan asennettavissa omaan puhelimeen.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystorePath != null) "stable" else "debug")
         }
     }
     compileOptions {

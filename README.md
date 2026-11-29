@@ -17,6 +17,13 @@ tankkausajankohdan tueksi.
    - Jos vain toinen on saatavilla, käytetään sitä.
 2. **Yahoo Finance -konsensus**, jos Inderes/OP-ennusteita ei ole (esim. Olvi, SSAB, ulkomaiset).
 
+## Pysyvä allekirjoitus (päivitykset vanhan päälle)
+GitHub Actions allekirjoittaa APK:n salaisuudessa `SIGNING_KEYSTORE_BASE64` olevalla avaimella
+(base64-koodattu keystore, alias `androiddebugkey`, salasanat oletuksena `android`; ne voi vaihtaa
+salaisuuksilla `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`).
+Ilman salaisuutta APK allekirjoitetaan väliaikaisella avaimella, jolloin se ei asennu aiemman version päälle.
+Avaimen SHA-256-sormenjälki: `36:86:48:AD:FC:00:19:97:E8:16:EE:C5:60:80:3F:18:63:AD:83:2A:EB:F9:92:57:BB:A9:5E:F6:35:58:B2:DD`.
+
 ## Laskentamalli (vuotuinen, ~5 v horisontti)
 ```
 tuotto-odotus = 12 kk osinkotuotto + tuloskasvu + arvostuskertoimen muutos
