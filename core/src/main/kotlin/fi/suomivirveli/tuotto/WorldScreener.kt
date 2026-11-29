@@ -86,7 +86,10 @@ class WorldScreener(
                                 }?.let { inderes.estimate(it.slug) }
                             }.getOrNull()
                         } else null
-                        val a = ReturnModel.analyze(h.copy(inderesSlug = ""), f.getOrNull(), fairPe, f.exceptionOrNull()?.message, listOfNotNull(est))
+                        val norm = CurrencyNormalizer(yahoo::fxRate)
+                        val fn = f.getOrNull()?.let { norm.fundamentals(it) }
+                        val estN = est?.let { e -> fn?.currency?.let { norm.estimate(e, it) } ?: e }
+                        val a = ReturnModel.analyze(h.copy(inderesSlug = ""), fn, fairPe, f.exceptionOrNull()?.message, listOfNotNull(estN))
                         synchronized(this@WorldScreener) { analysed++ }
                         onProgress(Progress("Analysoidaan ${shortlist.size} parasta ehdokasta", analysed, shortlist.size))
                         a

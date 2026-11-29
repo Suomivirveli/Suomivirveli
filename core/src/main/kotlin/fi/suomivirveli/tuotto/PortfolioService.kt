@@ -35,9 +35,16 @@ class PortfolioService(
                 slugs.map { s -> async { gate.withPermit { s to runCatching { inderes.estimate(s) }.getOrNull() } } }
                     .awaitAll().toMap()
             }
+            val norm = CurrencyNormalizer(yahoo::fxRate)
             val list = holdings.map { h ->
-                val r = cache[(h.dataSymbol ?: h.symbol).uppercase()]!!
-                val ests = listOfNotNull(slugFor(h)?.let { inderesCache[it] }, h.op?.toEstimate())
+                val raw = cache[(h.dataSymbol ?: h.symbol).uppercase()]!!
+                val r = raw.map { norm.fundamentals(it) }
+                // Ennusteet muunnetaan sen kurssin valuuttaan, jota malli käyttää
+                val priceCurrency = r.getOrNull()?.currency
+                val ests = listOfNotNull(
+                    slugFor(h)?.let { inderesCache[it] }?.let { e -> if (priceCurrency == null) e else norm.estimate(e, priceCurrency) },
+                    h.op?.toEstimate(),
+                )
                 val err = if (r.isFailure && ests.isEmpty()) r.exceptionOrNull()?.message else null
                 val quote = if (h.dataSymbol != null) quotes[h.symbol.uppercase()] else null
                 ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, err, ests, quote = quote)

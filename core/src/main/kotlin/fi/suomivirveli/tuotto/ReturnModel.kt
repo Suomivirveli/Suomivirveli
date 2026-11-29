@@ -40,7 +40,8 @@ object ReturnModel {
         val inderesPrice = estimates.firstNotNullOfOrNull { it.lastPrice }
         val withPrice = when {
             fetched?.price != null -> fetched
-            inderesPrice != null -> (fetched ?: Fundamentals(holding.symbol, currency = "EUR")).copy(price = inderesPrice)
+            inderesPrice != null -> (fetched ?: Fundamentals(holding.symbol, currency = estimates.firstNotNullOfOrNull { it.currency } ?: "EUR"))
+                .copy(price = inderesPrice)
             else -> fetched
         }
         val f = applyOverrides(holding, withPrice)

@@ -42,6 +42,9 @@ class InderesClient(client: OkHttpClient? = null) {
         val rec = est?.get("recommendation").num?.toInt()
         val risk = inst["riskData"].arr?.firstOrNull().obj
         val price = inst["priceData"].obj?.get("lastPrice").num
+        // Tavoitehinta ja kurssi ovat yhtiön pääpörssin valuutassa (esim. Telia: SEK)
+        val currency = inst["priceData"].obj?.get("tradeCurrency").str
+            ?: inst["estimateData"].obj?.get("researchCurrency").str
 
         val eps = mutableMapOf<Int, Double>()
         val dps = mutableMapOf<Int, Double>()
@@ -74,6 +77,7 @@ class InderesClient(client: OkHttpClient? = null) {
             valuationRisk = risk?.get("valuationRisk").num?.toInt(),
             lastPrice = price,
             url = url,
+            currency = currency,
         )
     }
 

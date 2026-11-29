@@ -59,6 +59,7 @@ object AnalysisWriter {
                 append("${est.source}: ${est.recommendation ?: "ei suositusta"}")
                 est.targetPrice?.let { tp -> append(", tavoitehinta ${fmt2(tp)}") ; f?.price?.let { p -> append(" (${pct(tp / p - 1)})") } }
                 est.date?.let { append(", päivitetty $it") }
+                est.convertedFrom?.let { append(" (luvut muunnettu ${it} → ${est.currency})") }
                 append(". ")
             }
             if (f?.targetMeanPrice != null && (f.analystCount ?: 0) > 0) {

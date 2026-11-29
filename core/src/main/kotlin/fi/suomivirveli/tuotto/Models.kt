@@ -66,6 +66,10 @@ data class AnalystEstimate(
     val valuationRisk: Int? = null,
     val lastPrice: Double? = null,
     val url: String? = null,
+    /** Valuutta, jossa tavoitehinta, EPS ja osinko on ilmoitettu (esim. SEK). null = sama kuin kurssi. */
+    val currency: String? = null,
+    /** Jos luvut on muunnettu toisesta valuutasta, alkuperäinen valuutta (esim. "SEK"). */
+    val convertedFrom: String? = null,
 )
 
 /** Yahoo Financesta haetut, pääosin eteenpäin katsovat tunnusluvut. Kaikki voivat puuttua. */
@@ -73,6 +77,8 @@ data class Fundamentals(
     val symbol: String,
     val price: Double? = null,
     val currency: String? = null,
+    /** Valuutta, jossa tilinpäätösluvut (EPS, kassavirta jne.) on ilmoitettu, esim. SEK Telian Helsingin listauksella. */
+    val financialCurrency: String? = null,
     val sector: String? = null,
     val forwardPe: Double? = null,
     val trailingPe: Double? = null,

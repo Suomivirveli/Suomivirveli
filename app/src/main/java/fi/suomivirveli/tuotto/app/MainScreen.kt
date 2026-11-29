@@ -272,6 +272,7 @@ fun EstimateRow(est: AnalystEstimate) {
         est.targetPrice?.let { add("tavoite ${ReturnModel.fmt2(it)}") }
         est.eps.entries.take(3).takeIf { it.isNotEmpty() }?.let { add("EPS " + it.joinToString(" / ") { (y, v) -> "${y % 100}e ${ReturnModel.fmt2(v)}" }) }
         if (est.businessRisk != null) add("riski ${est.businessRisk}/4")
+        est.convertedFrom?.let { add("$it→${est.currency}") }
         est.date?.let { add(it) }
     }
     val recColor = when (est.recommendation?.lowercase()) {

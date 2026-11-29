@@ -112,6 +112,20 @@ class YahooClient(client: OkHttpClient? = null) {
     }
 
     /** VIX: ensisijaisesti Yahoo, varalla Cboen virallinen päivädata (CSV). */
+    private val fxCache = java.util.concurrent.ConcurrentHashMap<String, Double>()
+
+    /** Valuuttakurssi: 1 [from] = x [to]. Yahoo-tunnus esim. SEKEUR=X. null jos ei saatavilla. */
+    fun fxRate(from: String, to: String): Double? {
+        val f = from.uppercase(); val t = to.uppercase()
+        if (f == t) return 1.0
+        val key = "$f$t"
+        fxCache[key]?.let { return it }
+        val r = runCatching { chart("$key=X", "5d").last }.getOrNull()?.takeIf { it > 0 }
+            ?: runCatching { chart("$t$f=X", "5d").last }.getOrNull()?.takeIf { it > 0 }?.let { 1 / it }
+        r?.let { fxCache[key] = it }
+        return r
+    }
+
     fun vix(): VixInfo {
         val yahoo = runCatching { chart("^VIX", "1y") }
         yahoo.getOrNull()?.let { return ReturnModel.vixInfo(it.closes, it.last, it.previousClose) }
@@ -252,6 +266,7 @@ class YahooClient(client: OkHttpClient? = null) {
             symbol = symbol,
             price = px,
             currency = price?.get("currency").str ?: sd?.get("currency").str,
+            financialCurrency = fd?.get("financialCurrency").str,
             sector = ap?.get("sector").str,
             forwardPe = ks?.get("forwardPE").raw ?: sd?.get("forwardPE").raw,
             trailingPe = sd?.get("trailingPE").raw,
