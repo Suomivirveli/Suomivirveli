@@ -48,11 +48,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fi.suomivirveli.tuotto.Analysis
+import fi.suomivirveli.tuotto.AnalystEstimate
 import fi.suomivirveli.tuotto.Holding
 import fi.suomivirveli.tuotto.ReturnModel
 import fi.suomivirveli.tuotto.Severity
@@ -185,22 +187,49 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit) {
                 Metric("Analyytikot", e.analystReturn)
             }
             Spacer(Modifier.height(8.dp))
+            Text("Ennusteet: ${e.source}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            a.estimates.forEach { est -> EstimateRow(est) }
+            Spacer(Modifier.height(6.dp))
             HorizontalDivider()
             Spacer(Modifier.height(6.dp))
             val line = buildList {
-                f?.forwardPe?.let { add("Fwd P/E ${ReturnModel.fmt1(it)}") }
+                e.forwardPe?.let { add("12 kk P/E ${ReturnModel.fmt1(it)}") }
                 f?.trailingPe?.let { add("P/E ${ReturnModel.fmt1(it)}") }
                 f?.evToEbitda?.let { add("EV/EBITDA ${ReturnModel.fmt1(it)}") }
-                f?.targetMeanPrice?.let { add("Tavoite ${ReturnModel.fmt2(it)} (${f?.analystCount ?: 0} anal.)") }
+                if (a.estimates.isEmpty()) f?.targetMeanPrice?.let { add("Konsensustavoite ${ReturnModel.fmt2(it)} (${f?.analystCount ?: 0} anal.)") }
                 a.ownReturn?.let { add("Oma tuotto ${ReturnModel.pct(it)}") }
             }.joinToString(" · ")
             if (line.isNotEmpty()) Text(line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            e.explanation.drop(if (f?.forwardPe != null) 1 else 0).forEach {
+            e.explanation.drop(if (e.forwardPe != null) 1 else 0).forEach {
                 Text("ℹ $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             a.holding.note?.let { Text("📝 $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             a.error?.let { Text("Virhe: $it", fontSize = 11.sp, color = Negative) }
         }
+    }
+}
+
+@Composable
+fun EstimateRow(est: AnalystEstimate) {
+    val uri = LocalUriHandler.current
+    val parts = buildList {
+        est.recommendation?.let { add(it) }
+        est.targetPrice?.let { add("tavoite ${ReturnModel.fmt2(it)}") }
+        est.eps.entries.take(3).takeIf { it.isNotEmpty() }?.let { add("EPS " + it.joinToString(" / ") { (y, v) -> "${y % 100}e ${ReturnModel.fmt2(v)}" }) }
+        if (est.businessRisk != null) add("riski ${est.businessRisk}/4")
+        est.date?.let { add(it) }
+    }
+    val recColor = when (est.recommendation?.lowercase()) {
+        "osta", "lisää" -> Positive
+        "vähennä", "myy" -> Negative
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        Modifier.fillMaxWidth().then(if (est.url != null) Modifier.clickable { uri.openUri(est.url!!) } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(est.source, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = recColor, modifier = Modifier.width(60.dp))
+        Text(parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -306,12 +335,14 @@ fun MethodNote(fairPe: Double) {
     Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
         Text("Laskentatapa", fontWeight = FontWeight.Bold)
         Text(
-            "Tuotto-odotus (vuosittain, ~5 v) = ennustettu osinkotuotto + tuloskasvu + arvostuskertoimen muutos.\n" +
-                "• Kasvu: puolet analyytikoiden ensi vuoden EPS-kasvuennusteesta + puolet pitkän aikavälin 3 %:sta (rajattu −10…+15 %).\n" +
+            "Tuotto-odotus (vuosittain, ~5 v) = 12 kk osinkotuotto + tuloskasvu + arvostuskertoimen muutos.\n" +
+                "• Ennusteet: ensisijaisesti Inderesin ja OP:n keskiarvo (OP syötetään käsin), muuten Yahoo-konsensus.\n" +
+                "• 12 kk EPS/osinko: kuluvan ja ensi vuoden ennusteiden aikapainotettu keskiarvo.\n" +
+                "• Kasvu: 3 v EPS-ennusteiden vuosikasvu (paino 3/5) + pitkän aikavälin 3 % (paino 2/5), rajattu −10…+15 %.\n" +
                 "• Arvostus: forward-P/E:n oletetaan palautuvan normaaliin P/E:hen (${ReturnModel.fmt1(fairPe)}) viidessä vuodessa (rajattu ±8 %/v).\n" +
-                "• Jos ≥3 analyytikkoa: 70 % malli + 30 % analyytikoiden tavoitehinta + osinko.\n" +
-                "Napauta yhtiötä muuttaaksesi omia oletuksia (P/E, kasvu, osinko).\n\n" +
-                "Data: Yahoo Finance (viive mahdollinen). Ei sijoitusneuvontaa – mallit ovat yksinkertaistuksia.",
+                "• Jos tavoitehinta on: 70 % malli + 30 % tavoitehinnan nousuvara + osinko.\n" +
+                "Napauta yhtiötä syöttääksesi OP:n luvut tai omat oletukset. Napauta Inderes-riviä avataksesi Inderesin sivun.\n\n" +
+                "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance. Ei sijoitusneuvontaa.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

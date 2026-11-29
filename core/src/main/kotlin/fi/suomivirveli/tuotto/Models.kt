@@ -20,6 +20,49 @@ data class Holding(
     /** Oma osinkotuotto-oletus desimaalina. */
     val manualDividendYield: Double? = null,
     val note: String? = null,
+    /** Inderesin yhtiösivun tunniste (inderes.fi/companies/<slug>). null = johdetaan nimestä, "" = ei haeta. */
+    val inderesSlug: String? = null,
+    /** OP:n analyysin luvut käsin syötettynä (OP-verkkopalvelu vaatii kirjautumisen). */
+    val op: OpInput? = null,
+)
+
+/** OP Analyysin ennusteet. [year] = vuosi, jota [eps1]/[dps1] koskevat; [eps2] = seuraava vuosi. */
+data class OpInput(
+    val year: Int,
+    val targetPrice: Double? = null,
+    val eps1: Double? = null,
+    val eps2: Double? = null,
+    val dps1: Double? = null,
+    val recommendation: String? = null,
+    /** Analyysin päivämäärä, vapaa teksti (esim. 15.11.2026). */
+    val date: String? = null,
+) {
+    fun toEstimate(): AnalystEstimate? {
+        if (targetPrice == null && eps1 == null) return null
+        return AnalystEstimate(
+            source = "OP",
+            targetPrice = targetPrice,
+            recommendation = recommendation?.takeIf { it.isNotBlank() },
+            eps = buildMap { eps1?.let { put(year, it) }; eps2?.let { put(year + 1, it) } },
+            dps = buildMap { dps1?.let { put(year, it) } },
+            date = date,
+        )
+    }
+}
+
+/** Yhden analyysitalon ennusteet (Inderes tai OP). Vuosiluvut -> arvo. */
+data class AnalystEstimate(
+    val source: String,
+    val targetPrice: Double?,
+    val recommendation: String?,
+    val eps: Map<Int, Double>,
+    val dps: Map<Int, Double>,
+    val date: String?,
+    /** Inderesin riskiluvut, nelportainen asteikko 1 (matala) – 4 (korkea). */
+    val businessRisk: Int? = null,
+    val valuationRisk: Int? = null,
+    val lastPrice: Double? = null,
+    val url: String? = null,
 )
 
 /** Yahoo Financesta haetut, pääosin eteenpäin katsovat tunnusluvut. Kaikki voivat puuttua. */
@@ -73,6 +116,10 @@ data class ExpectedReturn(
     val analystReturn: Double?,
     val fairPeUsed: Double?,
     val explanation: List<String>,
+    /** Mistä ennusteet tulivat, esim. "Inderes + OP (keskiarvo)" tai "Yahoo-konsensus". */
+    val source: String = "Yahoo-konsensus",
+    /** Käytetty 12 kk eteenpäin katsova P/E. */
+    val forwardPe: Double? = null,
 )
 
 data class Analysis(
@@ -82,6 +129,7 @@ data class Analysis(
     val risks: List<RiskFlag>,
     val ownReturn: Double?,
     val error: String? = null,
+    val estimates: List<AnalystEstimate> = emptyList(),
 ) {
     val hasHighRisk: Boolean get() = risks.any { it.severity == Severity.HIGH }
 }

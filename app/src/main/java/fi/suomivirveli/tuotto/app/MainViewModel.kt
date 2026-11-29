@@ -39,7 +39,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         val saved = prefs.getString(KEY_HOLDINGS, null)
-        val holdings = saved?.let { runCatching { HoldingsCodec.decode(it) }.getOrNull() } ?: DefaultPortfolio.holdings
+        val defaults = DefaultPortfolio.holdings.associateBy { it.id }
+        val holdings = saved?.let { runCatching { HoldingsCodec.decode(it) }.getOrNull() }
+            // Vanhoille tallennuksille täydennetään Inderes-tunniste oletussalkusta
+            ?.map { h -> if (h.inderesSlug == null) h.copy(inderesSlug = defaults[h.id]?.inderesSlug) else h }
+            ?: DefaultPortfolio.holdings
         val fairPe = prefs.getFloat(KEY_FAIR_PE, ReturnModel.DEFAULT_FAIR_PE.toFloat()).toDouble()
         _state.update { it.copy(holdings = holdings, defaultFairPe = fairPe) }
         refresh()

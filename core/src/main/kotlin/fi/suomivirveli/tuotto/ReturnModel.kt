@@ -1,21 +1,24 @@
 package fi.suomivirveli.tuotto
 
+import java.time.LocalDate
 import kotlin.math.pow
 
 /**
- * Eteenpäin katsova tuotto-odotusmalli (vuotuinen, n. 5 vuoden horisontti):
+ * Eteenpäin katsova tuotto-odotusmalli (vuotuinen, 5 vuoden horisontti):
  *
- *   tuotto-odotus = osinkotuotto + tuloskasvu + arvostuskertoimen muutos
+ *   tuotto-odotus = osinkotuotto (12 kk ennuste) + tuloskasvu + arvostuskertoimen muutos
  *
- *  - Osinkotuotto: ennustettu osinkotuotto.
- *  - Tuloskasvu: puolet analyytikoiden seuraavan vuoden kasvuennusteesta
- *    (tai forward-EPS vs. trailing-EPS) ja puolet pitkän aikavälin kasvusta (3 %).
- *    Rajattu välille -10 %...+15 %.
- *  - Arvostusmuutos: oletetaan forward-P/E:n palautuvan "normaaliin" P/E:hen
- *    5 vuodessa: (normaali P/E / forward P/E)^(1/5) - 1, rajattu ±8 %.
+ * Ennusteiden lähde, tärkeysjärjestyksessä:
+ *  1. Inderes ja OP – molempien keskiarvo, tai se joka on saatavilla.
+ *  2. Yahoo Finance -konsensus (esim. ulkomaiset yhtiöt tai jos Inderes/OP ei seuraa).
  *
- * Jos vähintään 3 analyytikkoa antaa tavoitehinnan, lopullinen luku on
- * 70 % malli + 30 % analyytikoiden 12 kk odotus (tavoitehinta + osinko).
+ * Suomalaisilla ennusteilla:
+ *  - 12 kk EPS ja osinko = kuluvan ja ensi vuoden ennusteen aikapainotettu keskiarvo.
+ *  - Kasvu = ensi vuoden -> 3. vuoden EPS-ennusteiden vuosikasvu (3 v) + pitkän aikavälin 3 % (2 v),
+ *    painotettuna 3/5 ja 2/5. Rajattu -10...+15 %.
+ *  - Forward P/E = kurssi / 12 kk EPS.
+ * Arvostusmuutos: P/E palautuu "normaaliin" P/E:hen 5 vuodessa, rajattu ±8 %/v.
+ * Lopputulos = 70 % malli + 30 % analyytikoiden tavoitehinta (+ osinko), jos tavoitehinta on.
  */
 object ReturnModel {
     const val DEFAULT_FAIR_PE = 15.0
@@ -23,18 +26,32 @@ object ReturnModel {
     const val YEARS = 5.0
     private const val MODEL_WEIGHT = 0.7
 
-    fun analyze(holding: Holding, fetched: Fundamentals?, defaultFairPe: Double = DEFAULT_FAIR_PE, error: String? = null): Analysis {
-        val f = applyOverrides(holding, fetched)
+    fun analyze(
+        holding: Holding,
+        fetched: Fundamentals?,
+        defaultFairPe: Double = DEFAULT_FAIR_PE,
+        error: String? = null,
+        estimates: List<AnalystEstimate> = emptyList(),
+        today: LocalDate = LocalDate.now(),
+    ): Analysis {
+        // Jos Yahoo ei antanut kurssia, käytetään Inderesin kurssia.
+        val inderesPrice = estimates.firstNotNullOfOrNull { it.lastPrice }
+        val withPrice = when {
+            fetched?.price != null -> fetched
+            inderesPrice != null -> (fetched ?: Fundamentals(holding.symbol, currency = "EUR")).copy(price = inderesPrice)
+            else -> fetched
+        }
+        val f = applyOverrides(holding, withPrice)
         if (f == null) {
             return Analysis(
                 holding, null,
                 ExpectedReturn(null, null, null, null, null, null, null, listOf("Tietoja ei saatu haettua.")),
-                emptyList(), null, error ?: "Ei dataa",
+                emptyList(), null, error ?: "Ei dataa", estimates,
             )
         }
-        val expected = expectedReturn(holding, f, defaultFairPe)
+        val expected = expectedReturn(holding, f, defaultFairPe, estimates, today)
         val own = if (holding.avgPrice != null && holding.avgPrice > 0 && f.price != null) f.price / holding.avgPrice - 1 else null
-        return Analysis(holding, f, expected, risks(f), own, error)
+        return Analysis(holding, f, expected, risks(f, estimates, today.year), own, error, estimates)
     }
 
     /** Käyttäjän omat syötteet ohittavat haetut luvut. */
@@ -47,62 +64,137 @@ object ReturnModel {
         )
     }
 
-    fun expectedReturn(holding: Holding, f: Fundamentals, defaultFairPe: Double = DEFAULT_FAIR_PE): ExpectedReturn {
-        val notes = mutableListOf<String>()
-        val div = (f.dividendYield ?: 0.0).coerceIn(0.0, 0.15)
-        if (f.dividendYield == null) notes += "Osinkotuottoa ei saatu – oletettu 0 %."
+    /** Suomalaisten analyytikoiden (Inderes/OP) keskiarvoistetut 12 kk ennusteet. */
+    data class Consensus(
+        val sources: List<String>,
+        val ntmEps: Double?,
+        val ntmDps: Double?,
+        val growth3y: Double?,
+        val targetPrice: Double?,
+    )
 
-        // --- Kasvu
-        val nearGrowth: Double? = when {
-            holding.manualGrowth != null -> null
-            f.growthNextYear != null -> f.growthNextYear
-            f.forwardEps != null && f.trailingEps != null && f.trailingEps > 0 && f.forwardEps > 0 ->
-                f.forwardEps / f.trailingEps - 1
+    /** Kuluvan vuoden osuus, joka on jo kulunut (0..1). */
+    fun yearFraction(today: LocalDate): Double = (today.dayOfYear - 1).toDouble() / today.lengthOfYear()
+
+    /** 12 kk eteenpäin: kuluva vuosi painolla (1 - kulunut osuus), ensi vuosi painolla kulunut osuus. */
+    fun ntm(values: Map<Int, Double>, today: LocalDate): Double? {
+        val y = today.year
+        val a = values[y]
+        val b = values[y + 1]
+        val w = yearFraction(today)
+        return when {
+            a != null && b != null -> (1 - w) * a + w * b
+            b != null -> b
+            a != null -> a
             else -> null
         }
-        val growth: Double? = when {
-            holding.manualGrowth != null -> {
-                notes += "Kasvu: oma oletus."
-                holding.manualGrowth
-            }
-            nearGrowth != null -> {
-                val near = nearGrowth.coerceIn(-0.30, 0.40)
-                ((near + LONG_TERM_GROWTH) / 2).coerceIn(-0.10, 0.15)
-            }
+    }
+
+    fun growth3y(eps: Map<Int, Double>, today: LocalDate): Double? {
+        val y = today.year
+        val start = listOf(y + 1, y).firstOrNull { (eps[it] ?: 0.0) > 0 } ?: return null
+        val end = (start + 3 downTo start + 1).firstOrNull { (eps[it] ?: 0.0) > 0 } ?: return null
+        return (eps[end]!! / eps[start]!!).pow(1.0 / (end - start)) - 1
+    }
+
+    fun consensus(estimates: List<AnalystEstimate>, today: LocalDate): Consensus? {
+        if (estimates.isEmpty()) return null
+        fun avg(xs: List<Double?>) = xs.filterNotNull().takeIf { it.isNotEmpty() }?.average()
+        return Consensus(
+            sources = estimates.map { it.source },
+            ntmEps = avg(estimates.map { ntm(it.eps, today) }),
+            ntmDps = avg(estimates.map { ntm(it.dps, today) }),
+            growth3y = avg(estimates.map { growth3y(it.eps, today) }),
+            targetPrice = avg(estimates.map { it.targetPrice }),
+        )
+    }
+
+    fun expectedReturn(
+        holding: Holding,
+        f: Fundamentals,
+        defaultFairPe: Double = DEFAULT_FAIR_PE,
+        estimates: List<AnalystEstimate> = emptyList(),
+        today: LocalDate = LocalDate.now(),
+    ): ExpectedReturn {
+        val notes = mutableListOf<String>()
+        val c = consensus(estimates, today)
+        val price = f.price
+        val source = when {
+            c == null -> "Yahoo-konsensus"
+            c.sources.size >= 2 -> c.sources.joinToString(" + ") + " (keskiarvo)"
+            else -> c.sources.first()
+        }
+
+        // --- Osinko
+        val finDiv = if (c?.ntmDps != null && price != null && price > 0) c.ntmDps / price else null
+        val div = (holding.manualDividendYield ?: finDiv ?: f.dividendYield ?: 0.0).coerceIn(0.0, 0.15)
+        if (holding.manualDividendYield == null && finDiv == null && f.dividendYield == null) notes += "Osinkoennustetta ei saatu – oletettu 0 %."
+
+        // --- Kasvu
+        val growth: Double = when {
+            holding.manualGrowth != null -> { notes += "Kasvu: oma oletus."; holding.manualGrowth }
+            c?.growth3y != null ->
+                ((3 * c.growth3y.coerceIn(-0.30, 0.40) + 2 * LONG_TERM_GROWTH) / 5).coerceIn(-0.10, 0.15)
             else -> {
-                notes += "Kasvuennustetta ei saatu – käytetty pitkän aikavälin 3 %."
-                LONG_TERM_GROWTH
+                val near: Double? = f.growthNextYear
+                    ?: if (f.forwardEps != null && f.trailingEps != null && f.trailingEps > 0 && f.forwardEps > 0)
+                        f.forwardEps / f.trailingEps - 1 else null
+                if (near != null) ((near.coerceIn(-0.30, 0.40) + LONG_TERM_GROWTH) / 2).coerceIn(-0.10, 0.15)
+                else { notes += "Kasvuennustetta ei saatu – käytetty pitkän aikavälin 3 %."; LONG_TERM_GROWTH }
             }
         }
 
         // --- Arvostus
-        val fwdPe = f.forwardPe?.takeIf { it > 0 }
-            ?: if (f.price != null && f.forwardEps != null && f.forwardEps > 0) f.price / f.forwardEps else null
+        val finPe = if (c?.ntmEps != null && c.ntmEps > 0 && price != null) price / c.ntmEps else null
+        val lossForecast = c?.ntmEps != null && c.ntmEps <= 0
+        val fwdPe = holding.manualForwardPe
+            ?: finPe
+            ?: if (lossForecast) null else f.forwardPe?.takeIf { it > 0 }
+                ?: if (price != null && f.forwardEps != null && f.forwardEps > 0) price / f.forwardEps else null
         val fairPe = holding.fairPe ?: defaultFairPe
         val valuation: Double? = fwdPe?.let { ((fairPe / it).pow(1 / YEARS) - 1).coerceIn(-0.08, 0.08) }
         if (fwdPe == null) notes += "Forward-P/E puuttuu tai tulos ennustetaan tappiolliseksi – mallia ei voi laskea."
 
-        val model = if (fwdPe != null && growth != null) div + growth + (valuation ?: 0.0) else null
+        val model = if (fwdPe != null) div + growth + (valuation ?: 0.0) else null
 
-        // --- Analyytikot
-        val analyst = if (f.targetMeanPrice != null && f.price != null && f.price > 0 && (f.analystCount ?: 0) >= 3) {
-            (f.targetMeanPrice / f.price - 1) + div
-        } else null
+        // --- Analyytikoiden tavoitehinta
+        val analyst = when {
+            price == null || price <= 0 -> null
+            c?.targetPrice != null -> (c.targetPrice / price - 1) + div
+            f.targetMeanPrice != null && (f.analystCount ?: 0) >= 3 -> (f.targetMeanPrice / price - 1) + div
+            else -> null
+        }
 
         val total = when {
             model != null && analyst != null -> MODEL_WEIGHT * model + (1 - MODEL_WEIGHT) * analyst
             model != null -> model
-            analyst != null -> { notes += "Vain analyytikoiden tavoitehintaan perustuva arvio."; analyst }
+            analyst != null -> { notes += "Vain tavoitehintaan perustuva arvio."; analyst }
             else -> null
         }
-        if (fwdPe != null) notes.add(0, "Forward P/E ${fmt1(fwdPe)} vs. normaali ${fmt1(fairPe)}.")
-        return ExpectedReturn(total, div, growth, valuation, model, analyst, fairPe, notes)
+        if (fwdPe != null) notes.add(0, "12 kk P/E ${fmt1(fwdPe)} vs. normaali ${fmt1(fairPe)}.")
+        return ExpectedReturn(total, div, growth, valuation, model, analyst, fairPe, notes, source, fwdPe)
     }
 
     private val financialSectors = setOf("Financial Services", "Financial", "Insurance", "Banks")
 
-    fun risks(f: Fundamentals): List<RiskFlag> {
+    fun risks(f: Fundamentals, estimates: List<AnalystEstimate> = emptyList(), year: Int = LocalDate.now().year): List<RiskFlag> {
         val r = mutableListOf<RiskFlag>()
+        for (e in estimates) {
+            val cur = e.eps[year]
+            val next = e.eps[year + 1]
+            when {
+                next != null && next <= 0 ->
+                    r += RiskFlag(Severity.HIGH, "${e.source}: ensi vuoden tulos ennustetaan tappiolliseksi (EPS ${fmt2(next)}).")
+                cur != null && next != null && cur > 0 && next / cur - 1 <= -0.15 ->
+                    r += RiskFlag(Severity.MEDIUM, "${e.source}: EPS-ennuste laskee ${pct(next / cur - 1)} ensi vuonna.")
+            }
+            if (e.recommendation.equals("Myy", ignoreCase = true)) {
+                r += RiskFlag(Severity.MEDIUM, "${e.source}: suositus MYY.")
+            }
+            if ((e.businessRisk ?: 0) >= 4) {
+                r += RiskFlag(Severity.MEDIUM, "${e.source}: liiketoimintariski korkein (4/4).")
+            }
+        }
         val financial = f.sector != null && financialSectors.any { f.sector.contains(it, ignoreCase = true) }
 
         if (f.forwardEps != null && f.forwardEps <= 0) {

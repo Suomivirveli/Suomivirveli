@@ -8,7 +8,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-class PortfolioService(private val yahoo: YahooClient = YahooClient()) {
+class PortfolioService(
+    private val yahoo: YahooClient = YahooClient(),
+    private val inderes: InderesClient = InderesClient(),
+) {
 
     /** Hakee kaikki yhtiöt rinnakkain ja palauttaa analyysit parhaasta tuotto-odotuksesta alkaen. */
     suspend fun analyzeAll(holdings: List<Holding>, defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE): List<Analysis> =
@@ -20,12 +23,27 @@ class PortfolioService(private val yahoo: YahooClient = YahooClient()) {
                 unique.map { sym -> async { gate.withPermit { sym to runCatching { yahoo.fundamentals(sym) } } } }
                     .awaitAll().forEach { (s, r) -> cache[s] = r }
             }
+            // Inderes: haetaan kerran per yhtiö
+            val slugs = holdings.mapNotNull { slugFor(it) }.distinct()
+            val inderesCache = coroutineScope {
+                slugs.map { s -> async { gate.withPermit { s to runCatching { inderes.estimate(s) }.getOrNull() } } }
+                    .awaitAll().toMap()
+            }
             val list = holdings.map { h ->
                 val r = cache[h.symbol.uppercase()]!!
-                ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, r.exceptionOrNull()?.message)
+                val ests = listOfNotNull(slugFor(h)?.let { inderesCache[it] }, h.op?.toEstimate())
+                val err = if (r.isFailure && ests.isEmpty()) r.exceptionOrNull()?.message else null
+                ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, err, ests)
             }
             ReturnModel.sort(list)
         }
+
+    /** Inderes-tunniste: oma, tai nimestä johdettu Helsingin osakkeille. Tyhjä = ei haeta. */
+    private fun slugFor(h: Holding): String? = when {
+        h.inderesSlug != null -> h.inderesSlug.takeIf { it.isNotBlank() }
+        h.symbol.endsWith(".HE", ignoreCase = true) -> InderesClient.slugFromName(h.name)
+        else -> null
+    }
 
     suspend fun vix(): VixInfo = withContext(Dispatchers.IO) { yahoo.vix() }
 }

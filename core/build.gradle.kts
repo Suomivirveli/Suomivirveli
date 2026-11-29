@@ -19,4 +19,8 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    systemProperty("live", providers.gradleProperty("live").orNull ?: "false")
+    testLogging { showStandardStreams = true }
+}
