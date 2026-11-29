@@ -18,7 +18,12 @@ class PortfolioService(
         withContext(Dispatchers.IO) {
             val gate = Semaphore(4)
             val cache = mutableMapOf<String, Result<Fundamentals>>()
-            val unique = holdings.map { it.symbol.uppercase() }.distinct()
+            val unique = holdings.map { (it.dataSymbol ?: it.symbol).uppercase() }.distinct()
+            val quoteSymbols = holdings.filter { it.dataSymbol != null }.map { it.symbol.uppercase() }.distinct()
+            val quotes = coroutineScope {
+                quoteSymbols.map { s -> async { gate.withPermit { s to runCatching { yahoo.chart(s, "5d") }.getOrNull() } } }
+                    .awaitAll().toMap()
+            }
             coroutineScope {
                 unique.map { sym -> async { gate.withPermit { sym to runCatching { yahoo.fundamentals(sym) } } } }
                     .awaitAll().forEach { (s, r) -> cache[s] = r }
@@ -30,10 +35,11 @@ class PortfolioService(
                     .awaitAll().toMap()
             }
             val list = holdings.map { h ->
-                val r = cache[h.symbol.uppercase()]!!
+                val r = cache[(h.dataSymbol ?: h.symbol).uppercase()]!!
                 val ests = listOfNotNull(slugFor(h)?.let { inderesCache[it] }, h.op?.toEstimate())
                 val err = if (r.isFailure && ests.isEmpty()) r.exceptionOrNull()?.message else null
-                ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, err, ests)
+                val quote = if (h.dataSymbol != null) quotes[h.symbol.uppercase()] else null
+                ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, err, ests, quote = quote)
             }
             ReturnModel.sort(list)
         }

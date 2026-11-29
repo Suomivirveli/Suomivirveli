@@ -38,6 +38,7 @@ fun HoldingDialog(initial: Holding?, onDismiss: () -> Unit, onSave: (Holding) ->
     var growth by remember { mutableStateOf(fmtPct(initial?.manualGrowth)) }
     var fpe by remember { mutableStateOf(fmtNum(initial?.manualForwardPe)) }
     var div by remember { mutableStateOf(fmtPct(initial?.manualDividendYield)) }
+    var dataSym by remember { mutableStateOf(initial?.dataSymbol ?: "") }
     var slug by remember { mutableStateOf(initial?.inderesSlug ?: "") }
     val defaultOpYear = LocalDate.now().year + 1
     var opYear by remember { mutableStateOf((initial?.op?.year ?: defaultOpYear).toString()) }
@@ -58,6 +59,7 @@ fun HoldingDialog(initial: Holding?, onDismiss: () -> Unit, onSave: (Holding) ->
                 OutlinedTextField(symbol, { symbol = it }, label = { Text("Yahoo-tunnus, esim. NESTE.HE") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Helsingin pörssi: tunnus + .HE (Nordea: NDA-FI.HE). Tukholma: .ST", fontSize = 11.sp)
                 NumField("Keskihankintahinta (valinn.)", avg) { avg = it }
+                OutlinedTextField(dataSym, { dataSym = it }, label = { Text("Ennusteiden Yahoo-tunnus (valinn., esim. SSAB-B.ST)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(slug, { slug = it }, label = { Text("Inderes-tunniste, esim. Tokmanni-Group") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("Osoitteesta inderes.fi/companies/<tunniste>. Tyhjä = johdetaan nimestä.", fontSize = 11.sp)
 
@@ -93,6 +95,7 @@ fun HoldingDialog(initial: Holding?, onDismiss: () -> Unit, onSave: (Holding) ->
                             manualDividendYield = parseNum(div)?.div(100),
                             note = initial?.note,
                             inderesSlug = slug.trim().takeIf { it.isNotEmpty() },
+                            dataSymbol = dataSym.trim().uppercase().takeIf { it.isNotEmpty() },
                             op = OpInput(
                                 year = opYear.trim().toIntOrNull() ?: defaultOpYear,
                                 targetPrice = parseNum(opTarget),

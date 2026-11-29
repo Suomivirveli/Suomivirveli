@@ -93,10 +93,24 @@ class YahooClient(client: OkHttpClient? = null) {
         return parseChart(body) ?: error("Kurssidataa ei löytynyt ($symbol)")
     }
 
+    /** VIX: ensisijaisesti Yahoo, varalla Cboen virallinen päivädata (CSV). */
     fun vix(): VixInfo {
-        val c = chart("^VIX", "1y")
-        return ReturnModel.vixInfo(c.closes, c.last, c.previousClose)
+        val yahoo = runCatching { chart("^VIX", "1y") }
+        yahoo.getOrNull()?.let { return ReturnModel.vixInfo(it.closes, it.last, it.previousClose) }
+        val closes = runCatching {
+            val (code, body) = get("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv")
+            if (code == 200) parseCboeCsv(body) else emptyList()
+        }.getOrDefault(emptyList())
+        if (closes.isEmpty()) throw yahoo.exceptionOrNull() ?: IllegalStateException("VIX-dataa ei saatu")
+        val year = closes.takeLast(252)
+        return ReturnModel.vixInfo(year, year.last(), year.dropLast(1).lastOrNull())
     }
+
+    /** Cboe: DATE,OPEN,HIGH,LOW,CLOSE -> päätöskurssit aikajärjestyksessä. */
+    fun parseCboeCsv(body: String): List<Double> = body.lineSequence()
+        .drop(1)
+        .mapNotNull { line -> line.split(',').getOrNull(4)?.trim()?.toDoubleOrNull() }
+        .toList()
 
     fun parseChart(body: String): Chart? {
         val root = json.parseToJsonElement(body).obj ?: return null

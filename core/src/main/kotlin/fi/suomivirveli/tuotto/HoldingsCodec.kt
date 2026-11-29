@@ -18,6 +18,7 @@ object HoldingsCodec {
             h.manualDividendYield?.let { put("manualDividendYield", it) }
             h.note?.let { put("note", it) }
             h.inderesSlug?.let { put("inderesSlug", it) }
+            h.dataSymbol?.let { put("dataSymbol", it) }
             h.op?.let { op ->
                 put("op", buildJsonObject {
                     put("year", op.year)
@@ -47,6 +48,7 @@ object HoldingsCodec {
                 manualDividendYield = o["manualDividendYield"].num,
                 note = o["note"].str,
                 inderesSlug = o["inderesSlug"].str,
+                dataSymbol = o["dataSymbol"].str,
                 op = (o["op"] as? JsonObject)?.let { p ->
                     OpInput(
                         year = p["year"].num?.toInt() ?: return@let null,
@@ -83,6 +85,7 @@ object DefaultPortfolio {
         // Merkintäoikeusannin väliaikainen laji (KESKOBN0126), yhdistyy Kesko B:hen n. 4.12.2026
         Holding("kesko-uudet", "Kesko Uudet 2026", "KESKOB.HE", avgPrice = 17.80,
             note = "Väliaikainen osakelaji – analyysi Kesko B:n luvuilla", inderesSlug = "Kesko"),
-        Holding("ssab", "SSAB B", "SSABBH.HE", inderesSlug = "SSAB"),
+        Holding("ssab", "SSAB B", "SSABBH.HE", inderesSlug = "SSAB", dataSymbol = "SSAB-B.ST",
+            note = "Ennusteet Tukholman listaukselta (SSAB-B.ST)"),
     )
 }

@@ -33,6 +33,7 @@ object ReturnModel {
         error: String? = null,
         estimates: List<AnalystEstimate> = emptyList(),
         today: LocalDate = LocalDate.now(),
+        quote: YahooClient.Chart? = null,
     ): Analysis {
         // Jos Yahoo ei antanut kurssia, käytetään Inderesin kurssia.
         val inderesPrice = estimates.firstNotNullOfOrNull { it.lastPrice }
@@ -50,8 +51,9 @@ object ReturnModel {
             )
         }
         val expected = expectedReturn(holding, f, defaultFairPe, estimates, today)
-        val own = if (holding.avgPrice != null && holding.avgPrice > 0 && f.price != null) f.price / holding.avgPrice - 1 else null
-        return Analysis(holding, f, expected, risks(f, estimates, today.year), own, error, estimates)
+        val ownPrice = quote?.last ?: f.price
+        val own = if (holding.avgPrice != null && holding.avgPrice > 0 && ownPrice != null) ownPrice / holding.avgPrice - 1 else null
+        return Analysis(holding, f, expected, risks(f, estimates, today.year), own, error, estimates, quote?.last, quote?.currency)
     }
 
     /** Käyttäjän omat syötteet ohittavat haetut luvut. */

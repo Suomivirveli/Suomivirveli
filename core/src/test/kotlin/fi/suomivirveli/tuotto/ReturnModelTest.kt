@@ -94,6 +94,11 @@ class ReturnModelTest {
         assertEquals(3, c.closes.size)
     }
 
+    @Test fun parsesCboe() {
+        val csv = "DATE,OPEN,HIGH,LOW,CLOSE\n11/26/2026,27.18,27.54,26.57,26.80\n11/27/2026,24.89,27.52,23.81,23.81\n"
+        assertEquals(listOf(26.80, 23.81), YahooClient().parseCboeCsv(csv))
+    }
+
     @Test fun codecRoundTrip() {
         val list = DefaultPortfolio.holdings
         assertEquals(list, HoldingsCodec.decode(HoldingsCodec.encode(list)))

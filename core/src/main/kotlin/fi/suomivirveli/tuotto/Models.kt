@@ -24,6 +24,8 @@ data class Holding(
     val inderesSlug: String? = null,
     /** OP:n analyysin luvut käsin syötettynä (OP-verkkopalvelu vaatii kirjautumisen). */
     val op: OpInput? = null,
+    /** Valinnainen Yahoo-tunnus, josta tunnusluvut/ennusteet haetaan (esim. SSAB-B.ST), jos pääsymbolilla ei ole niitä. */
+    val dataSymbol: String? = null,
 )
 
 /** OP Analyysin ennusteet. [year] = vuosi, jota [eps1]/[dps1] koskevat; [eps2] = seuraava vuosi. */
@@ -130,6 +132,9 @@ data class Analysis(
     val ownReturn: Double?,
     val error: String? = null,
     val estimates: List<AnalystEstimate> = emptyList(),
+    /** Pääsymbolin kurssi, jos tunnusluvut haettiin eri listaukselta. */
+    val quotePrice: Double? = null,
+    val quoteCurrency: String? = null,
 ) {
     val hasHighRisk: Boolean get() = risks.any { it.severity == Severity.HIGH }
 }

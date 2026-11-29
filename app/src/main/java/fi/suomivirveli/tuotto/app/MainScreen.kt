@@ -162,7 +162,8 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.holding.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    val px = f?.price?.let { "${ReturnModel.fmt2(it)} ${f?.currency ?: ""}" } ?: "–"
+                    val px = a.quotePrice?.let { "${ReturnModel.fmt2(it)} ${a.quoteCurrency ?: ""}" }
+                        ?: f?.price?.let { "${ReturnModel.fmt2(it)} ${f?.currency ?: ""}" } ?: "–"
                     Text("${a.holding.symbol} · $px", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.End) {

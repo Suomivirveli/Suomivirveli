@@ -43,6 +43,10 @@ Inderesin liiketoimintariski 4/4. (Velkamittarit ohitetaan pankeilta ja vakuutta
 <15 tyyni · 15–20 normaali · 20–30 kohonnut (lisää osissa) · ≥30 paniikki (historiallisesti hyvä tankkaushetki).
 Tankkauspisteet 0–100 = 60 % VIX-taso + 40 % sijoitus vuoden vaihteluvälissä.
 
+## Ulkomaiset listaukset
+Jos yhtiön Helsingin listauksella ei ole Yahoossa ennusteita, yhtiölle voi antaa erillisen
+"ennusteiden Yahoo-tunnuksen" (esim. SSAB: `SSAB-B.ST`). Kurssi ja oma tuotto näytetään silti pääsymbolista.
+
 ## Uudet yhtiöt
 Paina **Lisää yhtiö** ja anna Yahoo-tunnus (Helsinki: `TUNNUS.HE`, esim. `NESTE.HE`; Tukholma `.ST`).
 
@@ -50,6 +54,9 @@ Paina **Lisää yhtiö** ja anna Yahoo-tunnus (Helsinki: `TUNNUS.HE`, esim. `NES
 - `core/` – puhdas Kotlin: malli, riskit, VIX, Yahoo-haku, yksikkötestit (`./gradlew -PcoreOnly=true :core:test`).
 - `app/` – Jetpack Compose -käyttöliittymä.
 
+Ruutukaappaus oikeasta sovelluksesta (Robolectric, hakee datan verkosta):
+`./gradlew :app:testDebugUnitTest -Pscreenshot=true -ProbolectricDir=<android-all-jarit>` → `build/screenshots/main.png`
+
 Live-tarkistus Inderes-hausta: `./gradlew -PcoreOnly=true -Plive=true :core:test --tests '*LiveInderesCheck*'`
 
-Data: Inderes.fi, OP (käsin), Yahoo Finance (epävirallinen rajapinta). Ei sijoitusneuvontaa.
+Data: Inderes.fi, OP (käsin), Yahoo Finance (epävirallinen rajapinta), VIX varalla Cboe. Ei sijoitusneuvontaa.
