@@ -65,8 +65,13 @@ import fi.suomivirveli.tuotto.VixZone
 @Composable
 fun MainScreen(vm: MainViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val screen by vm.screen.collectAsStateWithLifecycle()
+    val search by vm.search.collectAsStateWithLifecycle()
+    var detail by remember { mutableStateOf<Analysis?>(null) }
+    var detailFromScreen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Holding?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var addingManual by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
 
     // Yhtiöt, joita ei vielä ole analysoitu (esim. juuri lisätyt), näytetään listan lopussa.
@@ -104,6 +109,10 @@ fun MainScreen(vm: MainViewModel) {
             ) {
                 item { VixCard(state.vix, state.vixError) }
                 item {
+                    WorldScreenCard(screen, onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
+                        onOpen = { detail = it; detailFromScreen = true })
+                }
+                item {
                     Text(
                         "Yhtiöt – paras tuotto-odotus ensin",
                         style = MaterialTheme.typography.titleMedium,
@@ -111,7 +120,7 @@ fun MainScreen(vm: MainViewModel) {
                     )
                 }
                 itemsIndexed(state.analyses, key = { _, a -> a.holding.id }) { i, a ->
-                    AnalysisCard(rank = i + 1, a = a, onClick = { editing = a.holding })
+                    AnalysisCard(rank = i + 1, a = a, onClick = { detail = a; detailFromScreen = false })
                 }
                 items(pending, key = { "p-" + it.id }) { h ->
                     Card(Modifier.fillMaxWidth().clickable { editing = h }) {
@@ -123,8 +132,24 @@ fun MainScreen(vm: MainViewModel) {
         }
     }
 
+    detail?.let { a ->
+        if (detailFromScreen) {
+            AnalysisDetailDialog(a, onDismiss = { detail = null },
+                onAdd = { vm.addAnalysis(a) { detail = null } }, adding = search.adding == a.holding.symbol)
+        } else {
+            AnalysisDetailDialog(a, onDismiss = { detail = null }, onEdit = { detail = null; editing = a.holding })
+        }
+    }
     if (adding) {
-        HoldingDialog(null, onDismiss = { adding = false }, onSave = { vm.saveHolding(it); adding = false }, onDelete = null)
+        AddCompanyDialog(
+            vm,
+            existingSymbols = state.holdings.map { it.symbol.uppercase() }.toSet(),
+            onDismiss = { adding = false },
+            onManual = { adding = false; addingManual = true },
+        )
+    }
+    if (addingManual) {
+        HoldingDialog(null, onDismiss = { addingManual = false }, onSave = { vm.saveHolding(it); addingManual = false }, onDelete = null)
     }
     editing?.let { h ->
         HoldingDialog(h, onDismiss = { editing = null }, onSave = { vm.saveHolding(it); editing = null },
@@ -342,7 +367,8 @@ fun MethodNote(fairPe: Double) {
                 "• Kasvu: 3 v EPS-ennusteiden vuosikasvu (paino 3/5) + pitkän aikavälin 3 % (paino 2/5), rajattu −10…+15 %.\n" +
                 "• Arvostus: forward-P/E:n oletetaan palautuvan normaaliin P/E:hen (${ReturnModel.fmt1(fairPe)}) viidessä vuodessa (rajattu ±8 %/v).\n" +
                 "• Jos tavoitehinta on: 70 % malli + 30 % tavoitehinnan nousuvara + osinko.\n" +
-                "Napauta yhtiötä syöttääksesi OP:n luvut tai omat oletukset. Napauta Inderes-riviä avataksesi Inderesin sivun.\n\n" +
+                "Napauta yhtiötä nähdäksesi analyysin; sieltä Muokkaa-napilla OP:n luvut ja omat oletukset.\n" +
+                "Maailman parhaat: Yahoo-seulonta ~25 maasta (markkina-arvo > 2 mrd USD, P/E 2–30), 20 parasta analysoidaan täysin.\n\n" +
                 "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance. Ei sijoitusneuvontaa.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

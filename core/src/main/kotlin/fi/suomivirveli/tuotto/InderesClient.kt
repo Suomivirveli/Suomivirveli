@@ -75,6 +75,66 @@ class InderesClient(client: OkHttpClient? = null) {
         )
     }
 
+    /** Rivi Inderesin yhtiöhakemistosta (inderes.fi/companies?page=N, aakkosjärjestyksessä). */
+    data class DirectoryEntry(val name: String, val slug: String, val symbol: String?, val region: String?)
+    data class DirectoryPage(val totalCount: Int, val entries: List<DirectoryEntry>)
+
+    private val pageCache = java.util.concurrent.ConcurrentHashMap<Int, DirectoryPage>()
+
+    fun directoryPage(page: Int): DirectoryPage? {
+        pageCache[page]?.let { return it }
+        val html = get("https://www.inderes.fi/companies?page=$page") ?: return null
+        val parsed = parseDirectory(html) ?: return null
+        pageCache[page] = parsed
+        return parsed
+    }
+
+    fun parseDirectory(html: String): DirectoryPage? {
+        val companies = nextData(html)?.get("props").obj?.get("pageProps").obj?.get("payload").obj
+            ?.get("data").obj?.get("companies").obj ?: return null
+        val total = companies["totalCount"].num?.toInt() ?: 0
+        val entries = companies["edges"].arr?.mapNotNull { e ->
+            val n = e.obj?.get("node").obj ?: return@mapNotNull null
+            val name = n["name"].str ?: return@mapNotNull null
+            val slug = n["pageUrl"].str?.substringAfter("/companies/", "")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val inst = n["defaultInstrument"].obj
+            DirectoryEntry(name, slug, inst?.get("symbol").str, inst?.get("marketplace").obj?.get("region").str)
+        } ?: emptyList()
+        return DirectoryPage(total, entries)
+    }
+
+    /**
+     * Hakee hakemistosta yhtiöt, joiden nimi alkaa hakusanalla. Hakemisto on aakkosjärjestyksessä,
+     * joten käytetään binäärihakua (~7 sivua 1900+ yhtiöstä).
+     */
+    fun searchDirectory(query: String, max: Int = 8): List<DirectoryEntry> {
+        // Inderes lajittelee merkkikoodien mukaan (isot ennen pieniä), joten verrataan raakamerkkijonoja
+        // ja kirjoitetaan hakusanan alkukirjain isolla.
+        val q = query.trim().replaceFirstChar { it.uppercaseChar() }
+        val nq = matchKey(query)
+        if (nq.isEmpty()) return emptyList()
+        val first = directoryPage(1) ?: return emptyList()
+        val perPage = first.entries.size.takeIf { it > 0 } ?: return emptyList()
+        val pages = (first.totalCount + perPage - 1) / perPage
+        var lo = 1
+        var hi = pages.coerceAtLeast(1)
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            val p = directoryPage(mid)?.entries?.firstOrNull() ?: break
+            if (p.name <= q) lo = mid else hi = mid - 1
+        }
+        val scan = listOf(lo - 1, lo, lo + 1).filter { it in 1..pages }
+            .flatMap { directoryPage(it)?.entries ?: emptyList() }
+        return scan.filter { matchKey(it.name).startsWith(nq) }.distinctBy { it.slug }.take(max)
+    }
+
+    private fun nextData(html: String): JsonObject? {
+        val start = html.indexOf("id=\"__NEXT_DATA__\"").takeIf { it >= 0 } ?: return null
+        val open = html.indexOf('>', start) + 1
+        val close = html.indexOf("</script>", open).takeIf { it > open } ?: return null
+        return runCatching { json.parseToJsonElement(html.substring(open, close)) }.getOrNull().obj
+    }
+
     private fun company(html: String): JsonObject? {
         val start = html.indexOf("id=\"__NEXT_DATA__\"").takeIf { it >= 0 } ?: return null
         val open = html.indexOf('>', start) + 1
@@ -93,6 +153,30 @@ class InderesClient(client: OkHttpClient? = null) {
             2 -> "Vähennä"
             1 -> "Myy"
             else -> "?"
+        }
+
+        /** Vertailuavain: lisäksi yhtiömuodot ja välimerkit pois ("Neste Oyj" -> "neste"). */
+        fun matchKey(s: String): String {
+            var x = fold(s.lowercase())
+            x = x.replace(Regex("\\b(oyj|abp|plc|oy|ab|asa|a/s|publ|corporation|corp|inc|ltd|sa|se|nv)\\b"), " ")
+            return x.replace(Regex("[^a-z0-9]"), "")
+        }
+
+        private fun fold(s: String): String = s
+            .replace('ä', 'a').replace('ö', 'o').replace('å', 'a')
+            .replace('é', 'e').replace('ü', 'u').replace('ø', 'o').replace('æ', 'a')
+
+        /** Inderesin tunnus + pörssin maa -> Yahoo-tunnus, esim. ("NDA FI", FINLAND) -> NDA-FI.HE */
+        fun yahooSymbol(symbol: String?, region: String?): String? {
+            if (symbol.isNullOrBlank()) return null
+            val suffix = when (region?.uppercase()) {
+                "FINLAND" -> ".HE"
+                "SWEDEN" -> ".ST"
+                "NORWAY" -> ".OL"
+                "DENMARK" -> ".CO"
+                else -> return null
+            }
+            return symbol.trim().replace(' ', '-') + suffix
         }
 
         /** Johdetaan Inderes-tunniste yhtiön nimestä, esim. "Tokmanni Group" -> "Tokmanni-Group". */

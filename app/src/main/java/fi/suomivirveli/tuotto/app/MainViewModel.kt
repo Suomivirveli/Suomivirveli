@@ -5,13 +5,18 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fi.suomivirveli.tuotto.Analysis
+import fi.suomivirveli.tuotto.CompanyCandidate
+import fi.suomivirveli.tuotto.CompanyResolver
 import fi.suomivirveli.tuotto.DefaultPortfolio
 import fi.suomivirveli.tuotto.Holding
 import fi.suomivirveli.tuotto.HoldingsCodec
 import fi.suomivirveli.tuotto.PortfolioService
 import fi.suomivirveli.tuotto.ReturnModel
 import fi.suomivirveli.tuotto.VixInfo
+import fi.suomivirveli.tuotto.WorldScreener
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +25,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 data class UiState(
     val holdings: List<Holding> = emptyList(),
@@ -31,7 +37,89 @@ data class UiState(
     val defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
 )
 
+data class SearchState(
+    val query: String = "",
+    val loading: Boolean = false,
+    val results: List<CompanyCandidate> = emptyList(),
+    val searched: Boolean = false,
+    val adding: String? = null,
+    val error: String? = null,
+)
+
+data class ScreenState(
+    val running: Boolean = false,
+    val step: String = "",
+    val done: Int = 0,
+    val total: Int = 0,
+    val results: List<Analysis> = emptyList(),
+    val error: String? = null,
+    val finishedAt: String? = null,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val resolver = CompanyResolver()
+    private val _search = MutableStateFlow(SearchState())
+    val search: StateFlow<SearchState> = _search.asStateFlow()
+    private var searchJob: Job? = null
+
+    fun searchCompanies(query: String) {
+        searchJob?.cancel()
+        val q = query.trim()
+        if (q.length < 2) { _search.value = SearchState(query = query); return }
+        _search.update { it.copy(query = query, loading = true, error = null) }
+        searchJob = viewModelScope.launch {
+            val r = runCatching { resolver.search(q) }
+            _search.update {
+                it.copy(loading = false, searched = true, results = r.getOrDefault(emptyList()),
+                    error = r.exceptionOrNull()?.let { e -> "Haku epäonnistui: ${e.message}" })
+            }
+        }
+    }
+
+    /** Lisää hakutuloksen salkkuun; kaikki muu (Inderes-tunniste, ennustelähde) täydentyy automaattisesti. */
+    fun addCandidate(c: CompanyCandidate, avgPrice: Double?, onDone: () -> Unit) {
+        _search.update { it.copy(adding = c.yahooSymbol) }
+        viewModelScope.launch {
+            val h = runCatching { withContext(Dispatchers.IO) { resolver.toHolding(c, UUID.randomUUID().toString(), avgPrice) } }
+            _search.update { it.copy(adding = null) }
+            h.onSuccess { saveHolding(it); _search.value = SearchState(); onDone() }
+                .onFailure { e -> _search.update { it.copy(error = "Lisäys epäonnistui: ${e.message}") } }
+        }
+    }
+
+    // ---------- Maailman parhaat
+    private val screener = WorldScreener()
+    private val _screen = MutableStateFlow(ScreenState())
+    val screen: StateFlow<ScreenState> = _screen.asStateFlow()
+    private var screenJob: Job? = null
+
+    fun runScreener() {
+        screenJob?.cancel()
+        _screen.value = ScreenState(running = true, step = "Aloitetaan…")
+        screenJob = viewModelScope.launch {
+            val r = runCatching {
+                screener.findBest(4, _state.value.defaultFairPe) { p ->
+                    _screen.update { it.copy(step = p.step, done = p.done, total = p.total) }
+                }
+            }
+            _screen.update {
+                it.copy(running = false, results = r.getOrDefault(emptyList()),
+                    error = r.exceptionOrNull()?.let { e -> e.message ?: "Haku epäonnistui" },
+                    finishedAt = SimpleDateFormat("d.M.yyyy HH:mm", Locale("fi", "FI")).format(Date()))
+            }
+        }
+    }
+
+    fun cancelScreener() { screenJob?.cancel(); _screen.update { it.copy(running = false) } }
+
+    /** Lisää seulonnan löytämän yhtiön salkkuun. */
+    fun addAnalysis(a: Analysis, onDone: () -> Unit) {
+        val c = CompanyCandidate(a.holding.name, a.holding.symbol, null, a.fundamentals?.price, a.fundamentals?.currency)
+        addCandidate(c, null, onDone)
+    }
+
+    fun clearSearch() { searchJob?.cancel(); _search.value = SearchState() }
+
     private val prefs = app.getSharedPreferences("tuotto", Context.MODE_PRIVATE)
     private val service = PortfolioService()
     private val _state = MutableStateFlow(UiState())

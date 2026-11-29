@@ -11,7 +11,15 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -84,7 +92,15 @@ class YahooClient(client: OkHttpClient? = null) {
         )
     }
 
-    data class Chart(val last: Double, val previousClose: Double?, val closes: List<Double>, val currency: String?)
+    data class Chart(
+        val last: Double,
+        val previousClose: Double?,
+        val closes: List<Double>,
+        val currency: String?,
+        val name: String? = null,
+        val instrumentType: String? = null,
+        val shortName: String? = null,
+    )
 
     fun chart(symbol: String, range: String = "1y"): Chart {
         val enc = URLEncoder.encode(symbol, "UTF-8")
@@ -112,6 +128,95 @@ class YahooClient(client: OkHttpClient? = null) {
         .mapNotNull { line -> line.split(',').getOrNull(4)?.trim()?.toDoubleOrNull() }
         .toList()
 
+    /** Rivi Yahoon osakeseulonnasta (kevyet tiedot esikarsintaan). */
+    data class ScreenRow(
+        val symbol: String,
+        val name: String,
+        val exchange: String?,
+        val price: Double?,
+        val currency: String?,
+        val forwardPe: Double?,
+        val epsForward: Double?,
+        val epsTrailing: Double?,
+        val dividendYield: Double?,
+        val marketCap: Double?,
+    )
+
+    /**
+     * Yahoo-osakeseulonta yhdelle maalle: suurimmat yhtiöt (markkina-arvo > [minMarketCap] USD,
+     * P/E 2–30). Vaatii evästeen ja crumbin. Palauttaa tyhjän, jos haku epäonnistuu.
+     */
+    fun screen(region: String, size: Int = 100, minMarketCap: Double = 2e9): List<ScreenRow> {
+        val body = buildJsonObject {
+            put("offset", 0); put("size", size)
+            put("sortField", "intradaymarketcap"); put("sortType", "DESC")
+            put("quoteType", "EQUITY")
+            putJsonObject("query") {
+                put("operator", "AND")
+                putJsonArray("operands") {
+                    addJsonObject { put("operator", "EQ"); putJsonArray("operands") { add("region"); add(region) } }
+                    addJsonObject { put("operator", "GT"); putJsonArray("operands") { add("intradaymarketcap"); add(minMarketCap) } }
+                    addJsonObject { put("operator", "BTWN"); putJsonArray("operands") { add("peratio.lasttwelvemonths"); add(2); add(30) } }
+                }
+            }
+            put("userId", ""); put("userIdType", "guid")
+        }.toString()
+        for (attempt in 0..1) {
+            val c = ensureCrumb() ?: return emptyList()
+            val url = "https://query2.finance.yahoo.com/v1/finance/screener?crumb=${URLEncoder.encode(c, "UTF-8")}&lang=en-US&region=US&formatted=false"
+            val req = Request.Builder().url(url)
+                .header("User-Agent", UA)
+                .header("Accept", "application/json")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val (code, text) = runCatching { http.newCall(req).execute().use { it.code to (it.body?.string() ?: "") } }.getOrNull() ?: return emptyList()
+            if (code == 401 || code == 403) { crumb = null; continue }
+            if (code != 200) return emptyList()
+            return parseScreen(text)
+        }
+        return emptyList()
+    }
+
+    fun parseScreen(text: String): List<ScreenRow> {
+        val quotes = runCatching {
+            json.parseToJsonElement(text).obj?.get("finance").obj?.get("result").arr?.firstOrNull().obj?.get("quotes").arr
+        }.getOrNull() ?: return emptyList()
+        return quotes.mapNotNull { q ->
+            val o = q.obj ?: return@mapNotNull null
+            val sym = o["symbol"].str ?: return@mapNotNull null
+            ScreenRow(
+                symbol = sym,
+                name = o["longName"].str ?: o["shortName"].str ?: sym,
+                exchange = o["fullExchangeName"].str ?: o["exchange"].str,
+                price = o["regularMarketPrice"].raw,
+                currency = o["currency"].str,
+                forwardPe = o["forwardPE"].raw,
+                epsForward = o["epsForward"].raw,
+                epsTrailing = o["epsTrailingTwelveMonths"].raw,
+                // trailingAnnualDividendYield on desimaali; dividendYield prosentteina
+                dividendYield = o["trailingAnnualDividendYield"].raw ?: o["dividendYield"].raw?.div(100),
+                marketCap = o["marketCap"].raw,
+            )
+        }
+    }
+
+    data class SearchHit(val symbol: String, val name: String, val exchange: String?, val shortName: String? = null)
+
+    /** Yahoo-haku nimellä (osakkeet). Voi palauttaa tyhjän, jos Yahoo rajoittaa pyyntöjä. */
+    fun search(query: String): List<SearchHit> {
+        val enc = URLEncoder.encode(query, "UTF-8")
+        val (code, body) = runCatching { get("https://query2.finance.yahoo.com/v1/finance/search?q=$enc&quotesCount=10&newsCount=0") }
+            .getOrNull() ?: return emptyList()
+        if (code != 200) return emptyList()
+        val quotes = runCatching { json.parseToJsonElement(body).obj?.get("quotes").arr }.getOrNull() ?: return emptyList()
+        return quotes.mapNotNull { q ->
+            val o = q.obj ?: return@mapNotNull null
+            if (o["quoteType"].str != "EQUITY") return@mapNotNull null
+            val sym = o["symbol"].str ?: return@mapNotNull null
+            SearchHit(sym, o["longname"].str ?: o["shortname"].str ?: sym, o["exchange"].str, o["shortname"].str)
+        }
+    }
+
     fun parseChart(body: String): Chart? {
         val root = json.parseToJsonElement(body).obj ?: return null
         val result = root["chart"].obj?.get("result").arr?.firstOrNull().obj ?: return null
@@ -121,7 +226,12 @@ class YahooClient(client: OkHttpClient? = null) {
         val last = meta?.get("regularMarketPrice").num ?: closes.lastOrNull() ?: return null
         val prev = meta?.get("chartPreviousClose").num?.takeIf { closes.size <= 1 }
             ?: closes.dropLast(1).lastOrNull()
-        return Chart(last, prev, closes, meta?.get("currency").str)
+        return Chart(
+            last, prev, closes, meta?.get("currency").str,
+            name = meta?.get("longName").str ?: meta?.get("shortName").str,
+            instrumentType = meta?.get("instrumentType").str,
+            shortName = meta?.get("shortName").str,
+        )
     }
 
     fun parseQuoteSummary(symbol: String, body: String): Fundamentals? {
