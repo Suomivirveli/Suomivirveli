@@ -25,6 +25,22 @@ class ScreenerTest {
         assertNull(WorldScreener.quickScore(r.copy(forwardPe = null, epsForward = -1.0)))
     }
 
+    @Test fun eligibilityRejectsAdrCurrencyMismatch() {
+        val ok = Fundamentals("A", price = 10.0, forwardPe = 10.0, trailingPe = 12.0, analystCount = 5, dividendYield = 0.03)
+        val s = WorldScreener()
+        assertTrue(s.eligible(ReturnModel.analyze(Holding("a", "A", "A"), ok)))
+        // ADR: ennuste-P/E 1,5 vs toteutunut 13 -> hylätään
+        assertTrue(!s.eligible(ReturnModel.analyze(Holding("b", "B", "B"), ok.copy(forwardPe = 1.5, trailingPe = 13.0))))
+        // liian vähän analyytikoita
+        assertTrue(!s.eligible(ReturnModel.analyze(Holding("c", "C", "C"), ok.copy(analystCount = 2))))
+    }
+
+    @Test fun cleansNames() {
+        assertEquals("Weichai Power Co.", CompanyResolver.cleanName("Weichai Power Co.,"))
+        assertEquals("Neste", CompanyResolver.cleanName("Neste Oyj"))
+        assertEquals("SSAB", CompanyResolver.cleanName("SSAB AB (publ)"))
+    }
+
     @Test fun writerProducesSections() {
         val f = Fundamentals("A", price = 10.0, forwardPe = 10.0, dividendYield = 0.05, growthNextYear = 0.1,
             targetMeanPrice = 12.0, analystCount = 5, recommendationMean = 2.0, totalDebt = 100.0, totalCash = 20.0, ebitda = 40.0)

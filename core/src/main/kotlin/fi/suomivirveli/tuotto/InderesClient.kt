@@ -14,8 +14,9 @@ import java.util.concurrent.TimeUnit
  */
 class InderesClient(client: OkHttpClient? = null) {
     private val http = (client?.newBuilder() ?: OkHttpClient.Builder())
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
         .build()
     private val json = Json { ignoreUnknownKeys = true }
 

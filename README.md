@@ -48,7 +48,26 @@ Jos yhtiön Helsingin listauksella ei ole Yahoossa ennusteita, yhtiölle voi ant
 "ennusteiden Yahoo-tunnuksen" (esim. SSAB: `SSAB-B.ST`). Kurssi ja oma tuotto näytetään silti pääsymbolista.
 
 ## Uudet yhtiöt
-Paina **Lisää yhtiö** ja anna Yahoo-tunnus (Helsinki: `TUNNUS.HE`, esim. `NESTE.HE`; Tukholma `.ST`).
+Paina **Lisää yhtiö** ja kirjoita pelkkä nimi tai tunnus (esim. `Neste`, `wartsila`, `KNEBV`, `AAPL`).
+Tulokset ilmestyvät kirjoittaessa; napauta oikeaa. Sovellus täydentää automaattisesti:
+- Yahoo-tunnuksen (Helsingin listaus ensin) – Inderesin yhtiöhakemisto (binäärihaku) + Yahoo-haku
+- Inderes-tunnisteen (tarkistettu pörssitunnuksella)
+- ennusteiden lähteen toiselta listaukselta, jos valitulla ei ole ennusteita (esim. SSABBH.HE → SSAB-B.ST)
+
+"Lisää käsin" -painikkeella pääsee edelleen syöttämään kaiken itse.
+
+## Maailman parhaat tuotto-odotukset (valinnainen)
+Kortti **🌍 Maailman parhaat** → *Etsi 4 parasta*:
+1. Yahoo-osakeseulonta 26 maasta: kunkin maan suurimmat yhtiöt (markkina-arvo > 2 mrd USD, P/E 2–30).
+2. Pikapisteytys samalla kaavalla (osinko + kasvu + arvostus), 40 parasta täyteen analyysiin
+   (Yahoo-tunnusluvut, pohjoismaisille myös Inderes).
+3. Listalle vain luotettavat: ≥ 3 analyytikkoa tai Inderes, ei vakavaa riskiä, enintään yksi varoitus,
+   ennuste-P/E ≥ 4 eikä alle puolet toteutuneesta (suojaa ADR-listausten valuuttavirheiltä).
+   Sama yhtiö useassa pörssissä näytetään kerran.
+
+**Analyysi**-painike avaa kirjallisen analyysin (tuotto-odotus, arvostus, kasvu ja kannattavuus,
+analyytikot, tase ja kassavirta, riskit, yhteenveto) ja *Lisää salkkuun* -painikkeen.
+Sama analyysi aukeaa myös omien yhtiöiden korteista.
 
 ## Rakenne
 - `core/` – puhdas Kotlin: malli, riskit, VIX, Yahoo-haku, yksikkötestit (`./gradlew -PcoreOnly=true :core:test`).

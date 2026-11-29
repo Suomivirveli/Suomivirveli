@@ -39,8 +39,9 @@ class YahooClient(client: OkHttpClient? = null) {
     }
     private val http: OkHttpClient = (client?.newBuilder() ?: OkHttpClient.Builder())
         .cookieJar(jar)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
         .build()
     private val json = Json { ignoreUnknownKeys = true }
     @Volatile private var crumb: String? = null

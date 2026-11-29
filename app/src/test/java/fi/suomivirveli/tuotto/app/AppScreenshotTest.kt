@@ -3,6 +3,8 @@ package fi.suomivirveli.tuotto.app
 import android.graphics.Bitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,5 +37,22 @@ class AppScreenshotTest {
         }
         File(dir).mkdirs()
         File(dir, "main.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun worldScreener() {
+        val dir = System.getProperty("screenshotDir") ?: return
+        if (System.getProperty("screenshot") != "true") return
+        rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Tankkauspisteet", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Etsi 4 parasta").performClick()
+        rule.waitUntil(timeoutMillis = 240_000) { rule.onAllNodesWithText("Hae uudelleen").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        lateinit var bmp: Bitmap
+        rule.runOnUiThread {
+            val v = rule.activity.window.decorView
+            bmp = Bitmap.createBitmap(v.width, minOf(v.height, 1700), Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+        }
+        File(dir).mkdirs()
+        File(dir, "world.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

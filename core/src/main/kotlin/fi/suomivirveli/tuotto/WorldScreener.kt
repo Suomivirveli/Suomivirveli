@@ -31,7 +31,7 @@ class WorldScreener(
             val pe = r.forwardPe?.takeIf { it > 0 }
                 ?: if (r.price != null && r.epsForward != null && r.epsForward > 0) r.price / r.epsForward else null
                 ?: return null
-            if (pe > 60) return null
+            if (pe < 4 || pe > 60) return null
             val div = (r.dividendYield ?: 0.0).coerceIn(0.0, 0.15)
             val near = if (r.epsForward != null && r.epsTrailing != null && r.epsTrailing > 0 && r.epsForward > 0)
                 (r.epsForward / r.epsTrailing - 1).coerceIn(-0.30, 0.40) else 0.0
@@ -67,7 +67,7 @@ class WorldScreener(
 
         val shortlist = rows.mapNotNull { r -> quickScore(r, fairPe)?.let { r to it } }
             .sortedByDescending { it.second }
-            .take(20)
+            .take(40)
             .map { it.first }
 
         var analysed = 0
@@ -93,8 +93,25 @@ class WorldScreener(
                 }
             }.awaitAll()
         }
-        // Vakavan riskivaroituksen yhtiöt jätetään pois parhaiden listalta.
-        ReturnModel.sort(analyses.filter { it.expected.total != null && !it.hasHighRisk }).take(count)
+        ReturnModel.sort(analyses.filter { eligible(it) })
+            .distinctBy { InderesClient.matchKey(it.holding.name) } // sama yhtiö useassa pörssissä
+            .take(count)
+    }
+
+    /**
+     * Parhaiden listalle kelpaa vain luotettava tulos:
+     *  - ei vakavaa riskivaroitusta ja enintään yksi muu varoitus
+     *  - vähintään 3 analyytikkoa (Yahoo) tai Inderes-ennusteet
+     *  - ennuste-P/E vähintään 4 eikä alle puolet toteutuneesta P/E:stä
+     *    (suojaa ADR-listausten valuuttavirheiltä, joissa kurssi ja tulos ovat eri valuutoissa)
+     */
+    fun eligible(a: Analysis): Boolean {
+        if (a.expected.total == null || a.hasHighRisk || a.risks.size > 1) return false
+        val f = a.fundamentals ?: return false
+        val pe = a.expected.forwardPe ?: return false
+        if (pe < 4) return false
+        f.trailingPe?.let { if (it > 0 && pe < it * 0.5) return false }
+        return a.estimates.isNotEmpty() || (f.analystCount ?: 0) >= 3
     }
 
     private fun isNordic(symbol: String) = symbol.substringAfterLast('.', "").uppercase() in setOf("HE", "ST", "OL", "CO")

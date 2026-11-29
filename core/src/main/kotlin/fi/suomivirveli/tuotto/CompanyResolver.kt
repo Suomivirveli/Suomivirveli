@@ -82,7 +82,8 @@ class CompanyResolver(
         val hasInderes = c.inderesSlug != null && runCatching { inderes.estimate(c.inderesSlug) }.getOrNull() != null
         if (!hasInderes) {
             val f = runCatching { yahoo.fundamentals(c.yahooSymbol) }.getOrNull()
-            if (f?.forwardPe == null && f?.targetMeanPrice == null) {
+            // Etsitään toista listausta vain, jos Yahoo vastasi mutta ennusteet puuttuvat
+            if (f != null && f.forwardPe == null && f.targetMeanPrice == null) {
                 val key = InderesClient.matchKey(c.name)
                 dataSymbol = yahoo.search(c.name)
                     .filter { it.symbol != c.yahooSymbol && InderesClient.matchKey(cleanName(it.name)) == key }
@@ -118,8 +119,9 @@ class CompanyResolver(
         /** "Neste Oyj" -> "Neste", "SSAB AB (publ)" -> "SSAB" */
         fun cleanName(n: String): String = n
             .replace(Regex("\\((publ)\\)", RegexOption.IGNORE_CASE), "")
+            .trim().trimEnd(',', ';', ' ')
             .replace(Regex("\\s+(Oyj|Abp|Plc|Oy|AB|ASA|A/S|Corporation|Corp\\.?|Inc\\.?|Ltd\\.?)\\s*$", RegexOption.IGNORE_CASE), "")
-            .trim()
+            .trim().trimEnd(',', ';', ' ')
 
         /** Helsinki ensin, sitten muut Pohjoismaat, USA (ei päätettä), muut. */
         fun symbolRank(symbol: String): Int = when (symbol.substringAfterLast('.', "").uppercase()) {

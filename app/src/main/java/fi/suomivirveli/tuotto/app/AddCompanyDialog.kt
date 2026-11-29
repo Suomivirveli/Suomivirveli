@@ -42,6 +42,18 @@ import kotlinx.coroutines.delay
 /** Lisää yhtiö pelkällä nimellä tai tunnuksella – muu täydentyy automaattisesti. */
 @Composable
 fun AddCompanyDialog(vm: MainViewModel, existingSymbols: Set<String>, onDismiss: () -> Unit, onManual: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = { vm.clearSearch(); onDismiss() },
+        title = { Text("Lisää yhtiö") },
+        text = { AddCompanyForm(vm, existingSymbols, onDismiss) },
+        confirmButton = { TextButton(onClick = { vm.clearSearch(); onManual() }) { Text("Lisää käsin") } },
+        dismissButton = { TextButton(onClick = { vm.clearSearch(); onDismiss() }) { Text("Peruuta") } },
+    )
+}
+
+/** Hakukenttä ja tulokset – kirjoita nimi tai tunnus, napauta tulosta. */
+@Composable
+fun AddCompanyForm(vm: MainViewModel, existingSymbols: Set<String>, onAdded: () -> Unit) {
     val s by vm.search.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var avg by remember { mutableStateOf("") }
@@ -52,52 +64,44 @@ fun AddCompanyDialog(vm: MainViewModel, existingSymbols: Set<String>, onDismiss:
         if (query.trim().length >= 2 && query != s.query) vm.searchCompanies(query)
     }
 
-    AlertDialog(
-        onDismissRequest = { vm.clearSearch(); onDismiss() },
-        title = { Text("Lisää yhtiö") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    query, { query = it },
-                    label = { Text("Yhtiön nimi tai tunnus") },
-                    placeholder = { Text("esim. Neste, Wärtsilä, KNEBV") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { vm.searchCompanies(query) }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    avg, { avg = it },
-                    label = { Text("Keskihankintahinta (valinnainen)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                when {
-                    s.loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp)); Text("Haetaan…", fontSize = 13.sp)
-                    }
-                    s.error != null -> Text(s.error!!, color = Negative, fontSize = 13.sp)
-                    s.searched && s.results.isEmpty() -> Text("Ei osumia. Kokeile toista kirjoitusasua tai tunnusta.", fontSize = 13.sp)
-                }
-                if (s.results.isNotEmpty()) {
-                    Text("Napauta lisätäksesi:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(s.results, key = { it.yahooSymbol }) { c ->
-                            CandidateRow(c, owned = c.yahooSymbol.uppercase() in existingSymbols, adding = s.adding == c.yahooSymbol) {
-                                if (s.adding == null) {
-                                    vm.addCandidate(c, avg.trim().replace(',', '.').toDoubleOrNull(), onDismiss)
-                                }
-                            }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            query, { query = it },
+            label = { Text("Yhtiön nimi tai tunnus") },
+            placeholder = { Text("esim. Neste, Wärtsilä, KNEBV") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { vm.searchCompanies(query) }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            avg, { avg = it },
+            label = { Text("Keskihankintahinta (valinnainen)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        when {
+            s.loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp)); Text("Haetaan…", fontSize = 13.sp)
+            }
+            s.error != null -> Text(s.error!!, color = Negative, fontSize = 13.sp)
+            s.searched && s.results.isEmpty() -> Text("Ei osumia. Kokeile toista kirjoitusasua tai tunnusta.", fontSize = 13.sp)
+        }
+        if (s.results.isNotEmpty()) {
+            Text("Napauta lisätäksesi:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(s.results, key = { it.yahooSymbol }) { c ->
+                    CandidateRow(c, owned = c.yahooSymbol.uppercase() in existingSymbols, adding = s.adding == c.yahooSymbol) {
+                        if (s.adding == null) {
+                            vm.addCandidate(c, avg.trim().replace(',', '.').toDoubleOrNull(), onAdded)
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { vm.clearSearch(); onManual() }) { Text("Lisää käsin") } },
-        dismissButton = { TextButton(onClick = { vm.clearSearch(); onDismiss() }) { Text("Peruuta") } },
-    )
+        }
+    }
 }
 
 @Composable

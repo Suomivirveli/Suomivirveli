@@ -61,7 +61,7 @@ object AnalysisWriter {
                 append(". ")
             }
             if (f?.targetMeanPrice != null && (f.analystCount ?: 0) > 0) {
-                append("Yahoo-konsensus: ${f.analystCount} analyytikon keskimääräinen tavoitehinta ${fmt2(f.targetMeanPrice)}")
+                append("Yahoo-konsensus: ${f.analystCount} analyytikon keskimääräinen tavoitehinta ${fmt2(f.targetMeanPrice)} ${f.currency ?: ""}".trimEnd())
                 f.price?.let { p -> append(" (${pct(f.targetMeanPrice / p - 1)})") }
                 f.recommendationMean?.let { m -> append(", suosituskeskiarvo ${fmt1(m)}/5 (${recText(m)})") }
                 append(".")
