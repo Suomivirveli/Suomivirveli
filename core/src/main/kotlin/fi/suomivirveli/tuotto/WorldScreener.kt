@@ -22,10 +22,29 @@ class WorldScreener(
     private val inderes: InderesClient = InderesClient(),
 ) {
     companion object {
+        /** Turvaraja täyteen analyysiin (tyypillisesti esikarsinnan läpäisee ~700 yhtiötä, kaikki analysoidaan). */
+        const val MAX_FULL = 1500
+
         val REGIONS = listOf(
             "us", "ca", "gb", "de", "fr", "nl", "ch", "se", "no", "dk", "fi", "it", "es", "be", "at",
             "ie", "pt", "jp", "au", "hk", "sg", "kr", "tw", "in", "br", "mx",
         )
+
+        /**
+         * Esikarsinta seulonnan luvuilla – vain ehdot, jotka joka tapauksessa sulkisivat yhtiön pois
+         * (eligible / riskivaroitukset), joten yksikään listalle kelpaava ei karsiudu tässä.
+         */
+        fun preFilter(r: YahooClient.ScreenRow): Boolean {
+            val price = r.price ?: return false
+            val eps = r.epsForward?.takeIf { it > 0 } ?: return false          // tappiollinen ennuste
+            val pe = r.forwardPe?.takeIf { it > 0 } ?: (price / eps)
+            if (pe < 4 || pe > 60) return false                                 // mahdoton tai valuuttavirhe
+            r.trailingPe?.let { if (it > 0 && pe < it * 0.5) return false }     // ADR-valuuttavirhe
+            r.fiftyTwoWeekHigh?.let { if (it > 0 && price / it - 1 <= -0.40) return false } // kurssiromahdus = varoitus
+            if (r.analystRating == null) return false                           // ei analyytikkoseurantaa
+            if (r.analystRating >= 3.5) return false                            // myy-konsensus = varoitus
+            return true
+        }
 
         /** Nopea arvio seulonnan luvuista samalla kaavalla kuin ReturnModel (ilman analyytikkotavoitetta). */
         fun quickScore(r: YahooClient.ScreenRow, fairPe: Double = ReturnModel.DEFAULT_FAIR_PE): Double? {
@@ -49,7 +68,7 @@ class WorldScreener(
         fairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
         onProgress: (Progress) -> Unit = {},
     ): List<Analysis> = withContext(Dispatchers.IO) {
-        val gate = Semaphore(4)
+        val gate = Semaphore(8)
         var doneRegions = 0
         onProgress(Progress("Seulotaan pörssejä", 0, REGIONS.size))
         val rows = coroutineScope {
@@ -66,9 +85,12 @@ class WorldScreener(
         }.distinctBy { it.symbol }
         if (rows.isEmpty()) throw IllegalStateException("Seulonta ei palauttanut yhtiöitä (Yahoo ei vastannut).")
 
-        val shortlist = rows.mapNotNull { r -> quickScore(r, fairPe)?.let { r to it } }
+        // Kaikki esikarsinnan läpäisevät analysoidaan täysin (enintään MAX_FULL), parhaasta pikapisteestä alkaen.
+        // Pikapiste ei sisällä analyytikoiden tavoitehintaa, joten sillä EI karsita (esim. Nvidia).
+        val shortlist = rows.filter { preFilter(it) }
+            .mapNotNull { r -> quickScore(r, fairPe)?.let { r to it } }
             .sortedByDescending { it.second }
-            .take(80)
+            .take(MAX_FULL)
             .map { it.first }
 
         var analysed = 0

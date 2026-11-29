@@ -41,6 +41,16 @@ class ScreenerTest {
         assertTrue(s.eligible(ReturnModel.analyze(Holding("f", "F", "F"), ok.copy(debtToEquity = null, sector = "Financial Services"))))
     }
 
+    @Test fun preFilterKeepsOnlyRuleBasedExclusions() {
+        val nvda = YahooClient.ScreenRow("NVDA", "NVIDIA", "NasdaqGS", 150.49, "USD", 9.06, 16.6, 9.38, 0.0035, 3.6e12,
+            trailingPe = 16.0, fiftyTwoWeekHigh = 190.0, analystRating = 1.4)
+        assertTrue(WorldScreener.preFilter(nvda))                                        // matala pikapiste ei karsi
+        assertTrue(!WorldScreener.preFilter(nvda.copy(fiftyTwoWeekHigh = 260.0)))       // -42 % huipusta
+        assertTrue(!WorldScreener.preFilter(nvda.copy(analystRating = null)))           // ei seurantaa
+        assertTrue(!WorldScreener.preFilter(nvda.copy(forwardPe = 1.5)))                // ADR-virhe
+        assertTrue(!WorldScreener.preFilter(nvda.copy(epsForward = -1.0, forwardPe = null)))
+    }
+
     @Test fun cleansNames() {
         assertEquals("Weichai Power Co.", CompanyResolver.cleanName("Weichai Power Co.,"))
         assertEquals("Neste", CompanyResolver.cleanName("Neste Oyj"))

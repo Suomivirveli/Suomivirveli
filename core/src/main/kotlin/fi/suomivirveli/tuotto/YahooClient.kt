@@ -156,6 +156,10 @@ class YahooClient(client: OkHttpClient? = null) {
         val epsTrailing: Double?,
         val dividendYield: Double?,
         val marketCap: Double?,
+        val trailingPe: Double? = null,
+        val fiftyTwoWeekHigh: Double? = null,
+        /** Yahoo "averageAnalystRating", esim. "2.2 - Buy" -> 2.2 (1 = vahva osta … 5 = myy). */
+        val analystRating: Double? = null,
     )
 
     /**
@@ -212,6 +216,9 @@ class YahooClient(client: OkHttpClient? = null) {
                 // trailingAnnualDividendYield on desimaali; dividendYield prosentteina
                 dividendYield = o["trailingAnnualDividendYield"].raw ?: o["dividendYield"].raw?.div(100),
                 marketCap = o["marketCap"].raw,
+                trailingPe = o["trailingPE"].raw,
+                fiftyTwoWeekHigh = o["fiftyTwoWeekHigh"].raw,
+                analystRating = o["averageAnalystRating"].str?.substringBefore(' ')?.replace(',', '.')?.toDoubleOrNull(),
             )
         }
     }
