@@ -38,6 +38,8 @@ data class UiState(
     val defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
     /** Näytetäänkö riskivaroitukselliset yhtiöt listassa. */
     val showWarned: Boolean = true,
+    /** Onko käyttäjä hyväksynyt nykyisen vastuuvapauslausekkeen. */
+    val disclaimerAccepted: Boolean = false,
 )
 
 data class SearchState(
@@ -139,7 +141,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             ?: DefaultPortfolio.holdings
         val fairPe = prefs.getFloat(KEY_FAIR_PE, ReturnModel.DEFAULT_FAIR_PE.toFloat()).toDouble()
-        _state.update { it.copy(holdings = holdings, defaultFairPe = fairPe, showWarned = prefs.getBoolean(KEY_SHOW_WARNED, true)) }
+        _state.update { it.copy(holdings = holdings, defaultFairPe = fairPe, showWarned = prefs.getBoolean(KEY_SHOW_WARNED, true),
+            disclaimerAccepted = prefs.getInt(KEY_DISCLAIMER, 0) >= Disclaimer.VERSION) }
         refresh()
     }
 
@@ -177,6 +180,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { s -> s.copy(analyses = s.analyses.filterNot { it.holding.id == id }) }
     }
 
+    fun acceptDisclaimer() {
+        prefs.edit().putInt(KEY_DISCLAIMER, Disclaimer.VERSION).apply()
+        _state.update { it.copy(disclaimerAccepted = true) }
+    }
+
     fun setShowWarned(show: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_WARNED, show).apply()
         _state.update { it.copy(showWarned = show) }
@@ -202,5 +210,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_HOLDINGS = "holdings_v1"
         private const val KEY_FAIR_PE = "fair_pe"
         private const val KEY_SHOW_WARNED = "show_warned"
+        private const val KEY_DISCLAIMER = "disclaimer_accepted_version"
     }
 }

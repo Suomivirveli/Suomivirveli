@@ -26,6 +26,7 @@ class AppScreenshotTest {
     @Test fun mainScreen() {
         val dir = System.getProperty("screenshotDir") ?: return
         if (System.getProperty("screenshot") != "true") return
+        rule.acceptDisclaimer()
         rule.waitUntil(timeoutMillis = 90_000) { rule.onAllNodesWithText("Tuotto-odotukset").fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Tankkauspisteet", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
@@ -42,6 +43,7 @@ class AppScreenshotTest {
     @Test fun hideWarned() {
         val dir = System.getProperty("screenshotDir") ?: return
         if (System.getProperty("screenshot") != "true") return
+        rule.acceptDisclaimer()
         rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Piilota ⚠", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(timeoutMillis = 60_000) { rule.onAllNodesWithText("Valmet").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Piilota ⚠", substring = true).performClick()
@@ -65,6 +67,7 @@ class AppScreenshotTest {
     @Test fun worldScreener() {
         val dir = System.getProperty("screenshotDir") ?: return
         if (System.getProperty("screenshot") != "true") return
+        rule.acceptDisclaimer()
         rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Tankkauspisteet", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Etsi 4 parasta").performClick()
         rule.waitUntil(timeoutMillis = 240_000) { rule.onAllNodesWithText("Hae uudelleen").fetchSemanticsNodes().isNotEmpty() }

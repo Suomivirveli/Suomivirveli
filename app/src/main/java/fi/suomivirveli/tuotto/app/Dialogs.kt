@@ -131,7 +131,7 @@ private fun NumField(label: String, value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-fun SettingsDialog(fairPe: Double, onDismiss: () -> Unit, onSave: (Double) -> Unit, onReset: () -> Unit) {
+fun SettingsDialog(fairPe: Double, onDismiss: () -> Unit, onSave: (Double) -> Unit, onReset: () -> Unit, onDisclaimer: () -> Unit = {}) {
     var pe by remember { mutableStateOf(fmtNum(fairPe)) }
     var confirmReset by remember { mutableStateOf(false) }
     AlertDialog(
@@ -141,6 +141,7 @@ fun SettingsDialog(fairPe: Double, onDismiss: () -> Unit, onSave: (Double) -> Un
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumField("Normaali P/E kaikille yhtiöille", pe) { pe = it }
                 Text("Pitkän aikavälin keskimääräinen P/E Euroopassa on noin 13–16.", fontSize = 12.sp)
+                TextButton(onClick = onDisclaimer) { Text("Vastuuvapauslauseke") }
                 Text("© 2026 Rauno Asp. Kaikki oikeudet pidätetään.", fontSize = 11.sp)
                 TextButton(onClick = { if (confirmReset) onReset() else confirmReset = true }) {
                     Text(if (confirmReset) "Vahvista: palauta oletussalkku" else "Palauta oletussalkku")

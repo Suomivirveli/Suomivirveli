@@ -62,6 +62,7 @@ fun AnalysisDetailDialog(a: Analysis, onDismiss: () -> Unit, onEdit: (() -> Unit
                         Text(body, fontSize = 13.sp)
                     }
                 }
+                Text(Disclaimer.SHORT, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     a.estimates.firstOrNull { it.url != null }?.let { est ->
                         TextButton(onClick = { uri.openUri(est.url!!) }) { Text("Inderes") }
@@ -119,7 +120,7 @@ fun WorldScreenCard(s: ScreenState, onRun: () -> Unit, onCancel: () -> Unit, onO
                             OutlinedButton(onClick = { onOpen(a) }) { Text("Analyysi", fontSize = 12.sp) }
                         }
                     }
-                    s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Button(onClick = onRun) { Text(if (s.results.isEmpty()) "Etsi 4 parasta" else "Hae uudelleen") }
                 }
             }

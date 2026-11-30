@@ -44,8 +44,22 @@ class DialogScreenshotTest {
     }
 
 
+    @Test fun disclaimer() {
+        if (!enabled()) return
+        rule.waitForIdle()
+        if (rule.onAllNodesWithText("Ymmärrän ja hyväksyn").fetchSemanticsNodes().isNotEmpty()) {
+            saveTopWindow("disclaimer")          // ensimmäinen käynnistys
+            rule.acceptDisclaimer()
+        }
+        // Hyväksynnän jälkeen sovellus on käytettävissä eikä ikkuna palaa
+        check(rule.onAllNodesWithText("Ymmärrän ja hyväksyn").fetchSemanticsNodes().isEmpty())
+        check(rule.onAllNodesWithText("Tuotto-odotukset").fetchSemanticsNodes().isNotEmpty())
+        // (Asetukset-ikkunan kautta avaamista ei voi testata Robolectricissa: tekstikenttä dialogissa jumittaa testikehyksen.)
+    }
+
     @Test fun detailDialog() {
         if (!enabled()) return
+        rule.acceptDisclaimer()
         rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("odotus / vuosi").fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText("odotus / vuosi").onFirst().performClick()
         rule.waitUntil(timeoutMillis = 10_000) { rule.onAllNodesWithText("Yhteenveto").fetchSemanticsNodes().isNotEmpty() }

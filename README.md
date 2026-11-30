@@ -4,6 +4,15 @@ Android-sovellus, joka laskee omistamillesi yhtiöille **eteenpäin katsovat tuo
 järjestää ne **parhaasta heikoimpaan**, näyttää **riskivaroitukset syineen** ja **VIX-pelkoindeksin**
 tankkausajankohdan tueksi.
 
+## Vastuuvapauslauseke
+Ohjelma ainoastaan laskee tuotto-odotuksen analyytikkojen eteenpäin katsovista ennusteista ja asettaa
+yhtiöt laskennallisen tuotto-odotuksen mukaiseen paremmuusjärjestykseen. **Tämä ei ole sijoitusneuvontaa,
+vaan puhdasta matematiikkaa.** Ohjelma ei anna osto-, myynti- tai pitosuosituksia. Laskenta perustuu
+kolmansien osapuolten (Inderes, Yahoo Finance, Cboe) tietoihin ja käyttäjän syöttämiin lukuihin, jotka
+voivat olla virheellisiä tai vanhentuneita; ennusteet eivät ole tae tulevasta tuotosta. Kaikki
+sijoituspäätökset ovat käyttäjän omalla vastuulla, eikä tekijä vastaa ohjelman käytöstä aiheutuvista
+vahingoista. Sovellus pyytää hyväksymään lausekkeen ensimmäisellä käynnistyksellä.
+
 ## Asennus puhelimeen
 1. GitHubissa: **Actions → Build APK → viimeisin ajo → Artifacts → `tuotto-odotus-apk`**.
 2. Pura zip ja siirrä `app-release.apk` puhelimeen, salli "Asenna tuntemattomista lähteistä".
@@ -94,7 +103,7 @@ Ruutukaappaus oikeasta sovelluksesta (Robolectric, hakee datan verkosta):
 
 Live-tarkistus Inderes-hausta: `./gradlew -PcoreOnly=true -Plive=true :core:test --tests '*LiveInderesCheck*'`
 
-Data: Inderes.fi, OP (käsin), Yahoo Finance (epävirallinen rajapinta), VIX varalla Cboe. Ei sijoitusneuvontaa.
+Data: Inderes.fi, OP (käsin), Yahoo Finance (epävirallinen rajapinta), VIX varalla Cboe. Ei sijoitusneuvontaa – katso vastuuvapauslauseke yllä.
 
 ---
 © 2026 Rauno Asp. Kaikki oikeudet pidätetään. Katso [LICENSE](LICENSE).

@@ -118,6 +118,6 @@ object AnalysisWriter {
             else -> ""
         }
         return level + (if (drivers.isNotEmpty()) " (" + drivers.joinToString(", ") + ")." else ".") + risk +
-            " Malli on yksinkertaistus eikä sijoitusneuvo."
+            " Tämä on laskennallinen tulos analyytikkojen ennusteista, ei sijoitusneuvo."
     }
 }

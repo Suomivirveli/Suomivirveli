@@ -74,6 +74,7 @@ fun MainScreen(vm: MainViewModel) {
     var adding by remember { mutableStateOf(false) }
     var addingManual by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    var showDisclaimer by remember { mutableStateOf(false) }
 
     // Yhtiöt, joita ei vielä ole analysoitu (esim. juuri lisätyt), näytetään listan lopussa.
     val analyzedIds = state.analyses.map { it.holding.id }.toSet()
@@ -187,8 +188,12 @@ fun MainScreen(vm: MainViewModel) {
     if (settings) {
         SettingsDialog(state.defaultFairPe, onDismiss = { settings = false },
             onSave = { vm.setDefaultFairPe(it); settings = false },
-            onReset = { vm.resetToDefaults(); settings = false })
+            onReset = { vm.resetToDefaults(); settings = false },
+            onDisclaimer = { settings = false; showDisclaimer = true })
     }
+    if (showDisclaimer) DisclaimerDialog(onAccept = null, onDismiss = { showDisclaimer = false })
+    // Ensimmäinen käynnistys: vastuuvapauslauseke on hyväksyttävä
+    if (!state.disclaimerAccepted) DisclaimerDialog(onAccept = { vm.acceptDisclaimer() })
 }
 
 fun returnColor(v: Double?): Color = when {
@@ -400,7 +405,10 @@ fun MethodNote(fairPe: Double) {
                 "• Jos tavoitehinta on: 70 % malli + 30 % tavoitehinnan nousuvara + osinko.\n" +
                 "Napauta yhtiötä nähdäksesi analyysin; sieltä Muokkaa-napilla OP:n luvut ja omat oletukset.\n" +
                 "Maailman parhaat: Yahoo-seulonta 26 maasta (markkina-arvo > 2 mrd USD, P/E 2–30), kaikki esikarsinnan läpäisevät (~700) analysoidaan täysin; mukaan vain yhtiöt ilman riskivaroituksia.\n\n" +
-                "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance. Ei sijoitusneuvontaa.\n\n" +
+                "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance, Cboe.\n\n" +
+                "VASTUUVAPAUS: Ohjelma vain laskee tuotto-odotuksen analyytikkojen eteenpäin katsovista ennusteista " +
+                "ja järjestää yhtiöt laskennallisesti. Tämä ei ole sijoitusneuvontaa vaan puhdasta matematiikkaa. " +
+                "Sijoituspäätökset ovat omalla vastuullasi (koko teksti: Asetukset → Vastuuvapauslauseke).\n\n" +
                 "© 2026 Rauno Asp. Kaikki oikeudet pidätetään. Versio ${BuildConfig.VERSION_NAME}",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
