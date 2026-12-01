@@ -31,9 +31,13 @@ object AnalysisWriter {
                 pe <= fair * 1.4 -> "normaalitasoa kalliimpi – arvostuksen lasku painaa tuottoa"
                 else -> "selvästi kallis – tuotto edellyttää vahvaa kasvua"
             }
+            val k = KeyFigures.of(a)
             val extra = listOfNotNull(
                 f?.trailingPe?.let { "toteutunut P/E ${fmt1(it)}" },
+                k.priceToBook?.let { "P/B ${fmt2(it)}" },
+                k.roe?.let { "ROE ${ReturnModel.pct0(it)}" + if (k.roeForward) " (ennuste)" else "" },
                 f?.evToEbitda?.let { "EV/EBITDA ${fmt1(it)}" },
+                k.dividendYield?.takeIf { it > 0 }?.let { "osinkotuotto ${ReturnModel.fmt1(it * 100)} %" },
             ).joinToString(", ")
             out += "Arvostus" to "12 kk ennuste-P/E on ${fmt1(pe)} (normaali ${fmt1(fair)}), eli osake on $verdict." +
                 (if (extra.isNotEmpty()) " Muut kertoimet: $extra." else "")
@@ -49,7 +53,17 @@ object AnalysisWriter {
                 f?.growthNextYear?.let { append("Analyytikot odottavat tuloksen muuttuvan ensi vuonna ${pct(it)}. ") }
                 if (f?.forwardEps != null && f.trailingEps != null) append("Ennuste-EPS ${fmt2(f.forwardEps)} vs. toteutunut ${fmt2(f.trailingEps)}. ")
             }
-            f?.revenueGrowth?.let { append("Liikevaihdon kasvu viime vuonna ${pct(it)}. ") }
+            val k = KeyFigures.of(a)
+            k.revenue?.let { r ->
+                append("Liikevaihto ${KeyFigures.money(r, k.revenueCurrency)}" + (k.revenueYear?.let { " (${it}e)" } ?: " (12 kk)"))
+                k.revenueGrowth?.let { append(", kasvu ${pct(it)}") }
+                append(". ")
+            } ?: f?.revenueGrowth?.let { append("Liikevaihdon kasvu viime vuonna ${pct(it)}. ") }
+            k.ebitMargin?.let { m ->
+                append("EBIT-% ${ReturnModel.fmt1(m * 100)} %" + (k.ebit?.let { " (EBIT ${KeyFigures.money(it, k.revenueCurrency)})" } ?: "") + ". ")
+            }
+            k.eps?.let { append("EPS 12 kk ${fmt2(it)} ${k.epsCurrency ?: ""}".trimEnd() + ". ") }
+            k.peg?.let { append("PEG ${fmt2(it)}" + when { it < 1 -> " (kasvuun nähden edullinen)"; it > 2 -> " (kasvuun nähden kallis)"; else -> "" } + ". ") }
             f?.profitMargins?.let { append("Nettomarginaali ${pct(it)}.") }
         }.trim()
         if (growthText.isNotEmpty()) out += "Kasvu ja kannattavuus" to growthText

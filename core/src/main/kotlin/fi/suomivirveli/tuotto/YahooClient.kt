@@ -355,6 +355,11 @@ class YahooClient(client: OkHttpClient? = null) {
             growthNextYear = nextYear?.get("growth").raw,
             fiftyTwoWeekHigh = sd?.get("fiftyTwoWeekHigh").raw,
             fiftyTwoWeekLow = sd?.get("fiftyTwoWeekLow").raw,
+            bookValuePerShare = ks?.get("bookValue").raw,
+            priceToBook = ks?.get("priceToBook").raw,
+            returnOnEquity = fd?.get("returnOnEquity").raw,
+            totalRevenue = fd?.get("totalRevenue").raw,
+            operatingMargins = fd?.get("operatingMargins").raw,
         )
     }
 

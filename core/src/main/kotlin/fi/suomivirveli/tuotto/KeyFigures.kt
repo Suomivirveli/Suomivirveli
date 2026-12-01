@@ -1,0 +1,80 @@
+// Copyright (c) 2026 Rauno Asp. All rights reserved.
+package fi.suomivirveli.tuotto
+
+import java.time.LocalDate
+
+/** Yhtiön keskeiset tunnusluvut näytettäväksi. */
+data class KeyFigures(
+    /** 12 kk ennustettu osinkotuotto (desimaali). */
+    val dividendYield: Double?,
+    /** P/B kurssin valuutassa. */
+    val priceToBook: Double?,
+    /** Oman pääoman tuotto (desimaali). */
+    val roe: Double?,
+    /** true = ROE on ennuste (Inderes), false = toteutunut (Yahoo). */
+    val roeForward: Boolean,
+    /** 12 kk ennuste-P/E. */
+    val forwardPe: Double?,
+    /** 12 kk ennuste-EPS kurssin valuutassa. */
+    val eps: Double? = null,
+    val epsCurrency: String? = null,
+    /** PEG = 12 kk P/E / (analyytikoiden EPS-kasvu %). */
+    val peg: Double? = null,
+    /** Liikevaihto (absoluuttinen) ja sen vuosi (null = toteutunut 12 kk). */
+    val revenue: Double? = null,
+    val revenueYear: Int? = null,
+    val revenueCurrency: String? = null,
+    /** Liikevaihdon kasvu (desimaali). */
+    val revenueGrowth: Double? = null,
+    /** EBIT (absoluuttinen) samalta vuodelta kuin liikevaihto. */
+    val ebit: Double? = null,
+    /** EBIT-% (desimaali). */
+    val ebitMargin: Double? = null,
+) {
+    companion object {
+        fun of(a: Analysis, today: LocalDate = LocalDate.now()): KeyFigures {
+            val f = a.fundamentals
+            val price = f?.price
+            val est = a.estimates.firstOrNull { it.bookValuePerShare != null || it.roe != null }
+            val pb = f?.priceToBook
+                ?: est?.bookValuePerShare?.takeIf { it > 0 && price != null }?.let { price!! / it }
+            val roe = est?.roe ?: f?.returnOnEquity
+
+            // EPS 12 kk: sama aikapainotettu ennuste kuin mallissa, varalla Yahoo
+            val cons = ReturnModel.consensus(a.estimates, today)
+            val eps = cons?.ntmEps ?: f?.forwardEps
+                ?: a.expected.forwardPe?.takeIf { it > 0 && price != null }?.let { price!! / it } // Yahoo: vain P/E annettu
+            // PEG: analyytikoiden EPS-kasvu (Inderes 3 v, varalla Yahoo +1 v tai forward/trailing)
+            val g = cons?.growth3y ?: f?.growthNextYear
+                ?: if (f?.forwardEps != null && f.trailingEps != null && f.trailingEps > 0 && f.forwardEps > 0) f.forwardEps / f.trailingEps - 1 else null
+            val pe = a.expected.forwardPe
+            val peg = if (pe != null && g != null && g > 0.01) pe / (g * 100) else null
+
+            // Liikevaihto ja EBIT: Inderesin ennustevuosi (loppuvuodesta ensi vuosi), varalla Yahoo
+            val rev = a.estimates.firstOrNull { it.revenue.isNotEmpty() }
+            val y0 = if (today.monthValue >= 7) today.year + 1 else today.year
+            val year = rev?.let { e -> listOf(y0, today.year, today.year + 1).firstOrNull { it in e.revenue } }
+            val revenue = year?.let { rev.revenue[it] } ?: f?.totalRevenue
+            val revCur = if (year != null) rev.reportCurrency else f?.financialCurrency ?: f?.currency
+            val revGrowth = year?.let { y -> rev.revenue[y - 1]?.takeIf { it > 0 }?.let { prev -> rev.revenue[y]!! / prev - 1 } }
+                ?: f?.revenueGrowth
+            val ebit = year?.let { rev.ebit[it] }
+            val ebitMargin = if (ebit != null && revenue != null && revenue > 0) ebit / revenue else f?.operatingMargins
+
+            return KeyFigures(a.expected.dividendPart, pb, roe, est?.roe != null, pe,
+                eps, f?.currency ?: a.estimates.firstOrNull()?.currency, peg,
+                revenue, year, revCur, revGrowth, ebit, ebitMargin)
+        }
+
+        /** Iso luku luettavaksi: 13,6 mrd EUR / 726 milj. EUR. */
+        fun money(v: Double, cur: String?): String {
+            val c = cur?.let { " $it" } ?: ""
+            val abs = kotlin.math.abs(v)
+            return when {
+                abs >= 1e9 -> ReturnModel.fmt1(v / 1e9) + " mrd" + c
+                abs >= 1e6 -> (v / 1e6).toLong().toString() + " milj." + c
+                else -> ReturnModel.fmt1(v) + c
+            }
+        }
+    }
+}

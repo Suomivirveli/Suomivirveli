@@ -48,6 +48,8 @@ class InderesClient(client: OkHttpClient? = null) {
 
         val eps = mutableMapOf<Int, Double>()
         val dps = mutableMapOf<Int, Double>()
+        val revenue = mutableMapOf<Int, Double>()
+        val ebit = mutableMapOf<Int, Double>()
         financialsHtml?.let { company(it) }?.get("defaultInstrument").obj
             ?.get("estimateTransactions").arr?.firstOrNull().obj
             ?.get("estimates").arr?.forEach { e ->
@@ -56,6 +58,8 @@ class InderesClient(client: OkHttpClient? = null) {
                 val y = o["year"].num?.toInt() ?: return@forEach
                 (o["epsAdjusted"].num ?: o["epsReported"].num)?.let { eps[y] = it }
                 o["dividend"].num?.let { dps[y] = it }
+                o["revenue"].num?.let { revenue[y] = it }
+                (o["ebitAdjusted"].num ?: o["ebitReported"].num)?.let { ebit[y] = it }
             }
         // Varalla etusivun ensimmäinen ennustevuosi
         est?.get("firstEstimateYear").obj?.let { fy ->
@@ -64,6 +68,11 @@ class InderesClient(client: OkHttpClient? = null) {
                 if (y !in eps) fy["epsAdjusted"].num?.let { eps[y] = it }
                 if (y !in dps) fy["dividendA"].num?.let { dps[y] = it }
             }
+        }
+        val fy = est?.get("firstEstimateYear").obj
+        val bvps = fy?.let { o ->
+            val bv = o["bookValue"].num; val n = o["noOfShares"].num
+            if (bv != null && n != null && n > 0) bv / n else null
         }
         if (target == null && eps.isEmpty()) return null
         return AnalystEstimate(
@@ -78,6 +87,12 @@ class InderesClient(client: OkHttpClient? = null) {
             lastPrice = price,
             url = url,
             currency = currency,
+            bookValuePerShare = bvps,
+            roe = fy?.get("roePercent").num,
+            revenue = revenue.toSortedMap(),
+            ebit = ebit.toSortedMap(),
+            reportCurrency = inst["estimateData"].obj?.get("reportingCurrency").str
+                ?: inst["estimateData"].obj?.get("researchCurrency").str ?: currency,
         )
     }
 

@@ -70,6 +70,16 @@ data class AnalystEstimate(
     val currency: String? = null,
     /** Jos luvut on muunnettu toisesta valuutasta, alkuperäinen valuutta (esim. "SEK"). */
     val convertedFrom: String? = null,
+    /** Ennustevuoden oma pääoma / osake ([currency]). */
+    val bookValuePerShare: Double? = null,
+    /** Ennustevuoden oman pääoman tuotto (desimaali). */
+    val roe: Double? = null,
+    /** Liikevaihtoennusteet vuosittain (absoluuttinen, [reportCurrency]). */
+    val revenue: Map<Int, Double> = emptyMap(),
+    /** Oikaistu liikevoitto (EBIT) vuosittain (absoluuttinen, [reportCurrency]). */
+    val ebit: Map<Int, Double> = emptyMap(),
+    /** Raportointivaluutta liikevaihdolle ja EBIT:lle (ei muunneta). */
+    val reportCurrency: String? = null,
 )
 
 /** Yahoo Financesta haetut, pääosin eteenpäin katsovat tunnusluvut. Kaikki voivat puuttua. */
@@ -106,6 +116,16 @@ data class Fundamentals(
     val growthNextYear: Double? = null,
     val fiftyTwoWeekHigh: Double? = null,
     val fiftyTwoWeekLow: Double? = null,
+    /** Oma pääoma / osake TILINPÄÄTÖSVALUUTASSA (Yahoo defaultKeyStatistics.bookValue). */
+    val bookValuePerShare: Double? = null,
+    /** P/B kurssin valuutassa (lasketaan itse; Yahoon valmis luku on väärä kahden valuutan yhtiöillä). */
+    val priceToBook: Double? = null,
+    /** Oman pääoman tuotto (desimaali), toteutunut 12 kk. */
+    val returnOnEquity: Double? = null,
+    /** Liikevaihto 12 kk, tilinpäätösvaluutassa. */
+    val totalRevenue: Double? = null,
+    /** Liikevoittomarginaali (EBIT-%), desimaali. */
+    val operatingMargins: Double? = null,
 )
 
 enum class Severity { HIGH, MEDIUM }

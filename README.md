@@ -55,6 +55,27 @@ nettovelka/EBITDA > 3,5x, current ratio < 0,8, negatiivinen vapaa kassavirta, ku
 analyytikkokonsensus myy, Inderes/OP-suositus Myy, Inderes/OP EPS-ennuste laskee ≥ 15 % ensi vuonna,
 Inderesin liiketoimintariski 4/4. (Velkamittarit ohitetaan pankeilta ja vakuuttajilta.)
 
+## Tunnusluvut
+Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa:
+
+| Luku | Lähde (ensisijainen → varalla) |
+|---|---|
+| Osinkotuotto | 12 kk ennuste (Inderes/OP) → Yahoo |
+| P/B | itse laskettu: kurssi / oma pääoma per osake valuuttamuunnettuna (Yahoon valmis luku on väärä kahden valuutan yhtiöillä, esim. Telia Helsinki 0,34 vs oikea 3,6) → Inderesin ennustevuoden oma pääoma |
+| ROE | Inderesin ennustevuosi → Yahoo toteutunut |
+| P/E 12 kk | aikapainotettu ennuste-EPS |
+| EPS 12 kk | sama aikapainotettu ennuste kuin mallissa → Yahoo forward EPS → kurssi / P/E |
+| PEG | P/E 12 kk / analyytikoiden EPS-kasvu % (Inderes 3 v → Yahoo +1 v); vain positiivisella kasvulla |
+| Liikevaihto + kasvu | Inderesin ennustevuosi → Yahoo 12 kk (raportointivaluutassa) |
+| EBIT-% | Inderesin oikaistu EBIT / liikevaihto → Yahoo liikevoittomarginaali |
+
+## VIX-hälytys (HUUTAVA OSTA)
+VIX-kortin kytkimillä: **VIX ≥ 50 – HUUTAVA OSTA** (oletuksena päällä) ja **VIX ≥ 30 – OSTA** (valinnainen).
+Taustatarkistus tunnin välein (WorkManager) myös sovelluksen ollessa kiinni; ilmoitus, kun taso nousee,
+ja enintään kerran päivässä tason pysyessä. Kun VIX laskee alle rajan, seuraava nousu hälyttää heti.
+Sovelluksen yläosaan tulee näkyvä banneri. *Testaa ilmoitus* -painikkeella voi varmistaa, että ilmoitukset
+toimivat (Android 13+ kysyy ilmoitusluvan).
+
 ## Varoitukselliset yhtiöt
 Listan otsikon **Piilota ⚠ / Näytä ⚠** -napilla voi piilottaa riskivaroitukselliset yhtiöt.
 Valinta tallentuu; sijoitusnumerot pysyvät koko salkun järjestyksen mukaisina.

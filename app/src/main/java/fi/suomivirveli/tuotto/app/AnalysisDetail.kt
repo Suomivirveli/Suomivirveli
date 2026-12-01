@@ -65,6 +65,7 @@ fun AnalysisDetailDialog(a: Analysis, onDismiss: () -> Unit, onEdit: (() -> Unit
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (a.risks.isNotEmpty()) RiskBanner(a)
+                KeyFiguresRow(fi.suomivirveli.tuotto.KeyFigures.of(a))
                 AnalysisWriter.write(a).forEach { (title, body) ->
                     if (title == "Riskit" && a.risks.isNotEmpty()) return@forEach
                     Column {
@@ -235,6 +236,15 @@ fun WorldScreenCard(
                                 Text("${a.holding.symbol} · ${a.holding.note ?: ""}" +
                                     (if (a.estimates.isNotEmpty()) " · Inderes" else n?.let { " · $it anal." } ?: ""),
                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val k = fi.suomivirveli.tuotto.KeyFigures.of(a)
+                                Text(listOfNotNull(
+                                    k.dividendYield?.let { "osinko ${ReturnModel.fmt1(it * 100)} %" },
+                                    k.priceToBook?.let { "P/B ${ReturnModel.fmt2(it)}" },
+                                    k.roe?.let { "ROE ${ReturnModel.pct0(it)}" },
+                                    k.forwardPe?.let { "P/E ${ReturnModel.fmt1(it)}" },
+                                    k.peg?.let { "PEG ${ReturnModel.fmt2(it)}" },
+                                    k.ebitMargin?.let { "EBIT ${ReturnModel.fmt1(it * 100)} %" },
+                                ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(a.expected.total?.let { ReturnModel.pct(it) } ?: "–", color = returnColor(a.expected.total), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(6.dp))

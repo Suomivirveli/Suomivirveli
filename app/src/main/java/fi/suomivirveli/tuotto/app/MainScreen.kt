@@ -1,5 +1,7 @@
 package fi.suomivirveli.tuotto.app
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fi.suomivirveli.tuotto.Analysis
 import fi.suomivirveli.tuotto.AnalystEstimate
+import fi.suomivirveli.tuotto.KeyFigures
 import fi.suomivirveli.tuotto.Holding
 import fi.suomivirveli.tuotto.ReturnModel
 import fi.suomivirveli.tuotto.Severity
@@ -75,6 +78,17 @@ fun MainScreen(vm: MainViewModel) {
     var addingManual by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var showDisclaimer by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var alertScreaming by remember { mutableStateOf(VixAlerts.screamingEnabled(context)) }
+    var alertBuy by remember { mutableStateOf(VixAlerts.buyEnabled(context)) }
+    val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    // Lauseke hyväksytty -> pyydetään ilmoituslupa, jos hälytykset ovat päällä (Android 13+)
+    androidx.compose.runtime.LaunchedEffect(state.disclaimerAccepted) {
+        if (state.disclaimerAccepted && (alertScreaming || alertBuy) && !VixAlerts.canNotify(context) && Build.VERSION.SDK_INT >= 33) {
+            permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     // Yhtiöt, joita ei vielä ole analysoitu (esim. juuri lisätyt), näytetään listan lopussa.
     val analyzedIds = state.analyses.map { it.holding.id }.toSet()
@@ -109,7 +123,25 @@ fun MainScreen(vm: MainViewModel) {
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item { VixCard(state.vix, state.vixError) }
+                state.vix?.let { v -> item { VixBuyBanner(v) } }
+                item {
+                    VixCard(state.vix, state.vixError, alertScreaming, alertBuy,
+                        onAlerts = { sc, b ->
+                            alertScreaming = sc; alertBuy = b
+                            VixAlerts.setEnabled(context, sc, b)
+                            if ((sc || b) && !VixAlerts.canNotify(context) && Build.VERSION.SDK_INT >= 33) {
+                                permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        onTest = {
+                            if (!VixAlerts.canNotify(context) && Build.VERSION.SDK_INT >= 33) {
+                                permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                val ok = VixAlerts.notify(context, fi.suomivirveli.tuotto.VixAlert.Level.SCREAMING, state.vix?.current ?: 55.0, test = true)
+                                if (!ok) android.widget.Toast.makeText(context, "Ilmoituslupa puuttuu: salli ilmoitukset sovelluksen asetuksista.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        })
+                }
                 item {
                     WorldScreenCard(screen, onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
                         onOpen = { detail = it; detailFromScreen = true }, onSettings = { vm.updateScreenSettings(it) })
@@ -247,13 +279,14 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit) {
                 Metric("Analyytikot", e.analystReturn)
             }
             Spacer(Modifier.height(8.dp))
+            KeyFiguresRow(KeyFigures.of(a))
+            Spacer(Modifier.height(8.dp))
             Text("Ennusteet: ${e.source}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             a.estimates.forEach { est -> EstimateRow(est) }
             Spacer(Modifier.height(6.dp))
             HorizontalDivider()
             Spacer(Modifier.height(6.dp))
             val line = buildList {
-                e.forwardPe?.let { add("12 kk P/E ${ReturnModel.fmt1(it)}") }
                 f?.trailingPe?.let { add("P/E ${ReturnModel.fmt1(it)}") }
                 f?.evToEbitda?.let { add("EV/EBITDA ${ReturnModel.fmt1(it)}") }
                 if (a.estimates.isEmpty()) f?.targetMeanPrice?.let { add("Konsensustavoite ${ReturnModel.fmt2(it)} (${f?.analystCount ?: 0} anal.)") }
@@ -294,6 +327,43 @@ fun EstimateRow(est: AnalystEstimate) {
     }
 }
 
+/** Tunnusluvut: osinkotuotto, P/B, ROE, P/E · EPS, PEG, liikevaihto, EBIT-%. */
+@Composable
+fun KeyFiguresRow(k: KeyFigures) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+            .padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            KeyFigure("Osinkotuotto", k.dividendYield?.let { ReturnModel.fmt1(it * 100) + " %" })
+            KeyFigure("P/B", k.priceToBook?.let { ReturnModel.fmt2(it) })
+            KeyFigure(if (k.roeForward) "ROE (enn.)" else "ROE", k.roe?.let { ReturnModel.pct0(it) })
+            KeyFigure("P/E 12 kk", k.forwardPe?.let { ReturnModel.fmt1(it) })
+        }
+        Row(Modifier.fillMaxWidth()) {
+            KeyFigure("EPS 12 kk", k.eps?.let { ReturnModel.fmt2(it) }, k.eps?.let { k.epsCurrency })
+            KeyFigure("PEG", k.peg?.let { ReturnModel.fmt2(it) })
+            KeyFigure(
+                "Liikevaihto" + (k.revenueYear?.let { " ${it % 100}e" } ?: ""),
+                k.revenue?.let { KeyFigures.money(it, null) },
+                listOfNotNull(k.revenueCurrency, k.revenueGrowth?.let { ReturnModel.pct(it) }).joinToString(" · ").ifEmpty { null },
+            )
+            KeyFigure("EBIT-%", k.ebitMargin?.let { ReturnModel.fmt1(it * 100) + " %" })
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.KeyFigure(label: String, value: String?, sub: String? = null) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value ?: "–", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+        if (sub != null) Text(sub, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 fun Metric(label: String, v: Double?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -328,10 +398,18 @@ fun RiskBanner(a: Analysis) {
 }
 
 @Composable
-fun VixCard(v: VixInfo?, error: String?) {
+fun VixCard(
+    v: VixInfo?,
+    error: String?,
+    alertScreaming: Boolean? = null,
+    alertBuy: Boolean = false,
+    onAlerts: (screaming: Boolean, buy: Boolean) -> Unit = { _, _ -> },
+    onTest: () -> Unit = {},
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("VIX – pelkoindeksi (tankkausajankohta)", fontWeight = FontWeight.Bold)
+            if (alertScreaming != null) VixAlertSettings(alertScreaming, alertBuy, onAlerts, onTest)
             if (v == null) {
                 Text(error?.let { "VIX-haku epäonnistui: $it" } ?: "Haetaan…", fontSize = 13.sp)
                 return@Column
@@ -370,6 +448,47 @@ fun VixCard(v: VixInfo?, error: String?) {
             Text("Rajat: <15 tyyni · 15–20 normaali · 20–30 kohonnut · ≥30 OSTA · ≥50 HUUTAVA OSTA",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Hälytysten kytkimet VIX-kortissa. */
+@Composable
+private fun VixAlertSettings(screaming: Boolean, buy: Boolean, onAlerts: (Boolean, Boolean) -> Unit, onTest: () -> Unit) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = screaming, onCheckedChange = { onAlerts(it, buy) })
+            Spacer(Modifier.width(8.dp))
+            Text("🔔 Hälytys VIX ≥ 50 – HUUTAVA OSTA", fontSize = 13.sp, modifier = Modifier.weight(1f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Switch(checked = buy, onCheckedChange = { onAlerts(screaming, it) })
+            Spacer(Modifier.width(8.dp))
+            Text("🔔 Hälytys VIX ≥ 30 – OSTA", fontSize = 13.sp, modifier = Modifier.weight(1f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Tarkistus tunnin välein myös sovelluksen ollessa kiinni.", fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = onTest) { Text("Testaa ilmoitus", fontSize = 12.sp) }
+        }
+    }
+}
+
+/** Näkyvä banneri sovelluksen yläosassa, kun VIX on OSTA- tai HUUTAVA OSTA -tasolla. */
+@Composable
+fun VixBuyBanner(v: VixInfo) {
+    val level = fi.suomivirveli.tuotto.VixAlert.level(v.current)
+    if (level == fi.suomivirveli.tuotto.VixAlert.Level.NONE) return
+    val screaming = level == fi.suomivirveli.tuotto.VixAlert.Level.SCREAMING
+    val color = if (screaming) Color(0xFF00C853) else Positive
+    Column(
+        Modifier.fillMaxWidth()
+            .background(color.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+            .padding(14.dp),
+    ) {
+        Text(if (screaming) "🚨 HUUTAVA OSTA – VIX ${ReturnModel.fmt1(v.current)}" else "📈 OSTA – VIX ${ReturnModel.fmt1(v.current)}",
+            fontWeight = FontWeight.Bold, fontSize = if (screaming) 22.sp else 18.sp, color = color)
+        Text(fi.suomivirveli.tuotto.VixAlert.message(level, v.current), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(Disclaimer.SHORT, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

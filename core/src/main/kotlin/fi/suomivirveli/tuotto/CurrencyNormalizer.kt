@@ -22,16 +22,31 @@ class CurrencyNormalizer(private val rate: (String, String) -> Double?) {
             eps = e.eps.mapValues { it.value * r },
             dps = e.dps.mapValues { it.value * r },
             lastPrice = e.lastPrice?.times(r),
+            bookValuePerShare = e.bookValuePerShare?.times(r),
             currency = to,
             convertedFrom = from,
         )
     }
 
     /**
+     * P/B lasketaan itse: kurssi / (oma pääoma per osake muunnettuna kurssin valuuttaan).
+     * Yahoon valmis priceToBook on väärä, kun valuutat eroavat (Telia Helsinki 0,34 vs oikea 3,6).
+     */
+    private fun withPriceToBook(f: Fundamentals): Fundamentals {
+        val price = f.price ?: return f
+        val bv = f.bookValuePerShare?.takeIf { it > 0 } ?: return f.copy(priceToBook = null)
+        val cur = f.currency ?: return f.copy(priceToBook = null)
+        val fin = f.financialCurrency ?: cur
+        val r = if (fin == cur) 1.0 else rate(fin, cur) ?: return f.copy(priceToBook = null)
+        return f.copy(priceToBook = price / (bv * r))
+    }
+
+    /**
      * Yahoo: jos tilinpäätösvaluutta poikkeaa kurssin valuutasta ja tavoitehinta tai ennuste-EPS on
      * selvästi väärää suuruusluokkaa, ne muunnetaan (tai hylätään, jos muunnoskaan ei auta).
      */
-    fun fundamentals(f: Fundamentals): Fundamentals {
+    fun fundamentals(f0: Fundamentals): Fundamentals {
+        val f = withPriceToBook(f0)
         val price = f.price ?: return f
         val cur = f.currency ?: return f
         val fin = f.financialCurrency ?: return f

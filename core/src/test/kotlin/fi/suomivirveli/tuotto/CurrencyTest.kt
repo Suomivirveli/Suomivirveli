@@ -66,3 +66,65 @@ class CurrencyTest {
         assertEquals(good, norm.fundamentals(good))
     }
 }
+
+class KeyFiguresTest {
+    private val norm = CurrencyNormalizer { from, to -> if (from == "SEK" && to == "EUR") 0.0886 else null }
+
+    @Test fun priceToBookComputedInQuoteCurrency() {
+        // Telia Helsinki: Yahoon P/B 0,34 on väärä (EUR-kurssi / SEK-pääoma)
+        val f = Fundamentals("TELIA1.HE", price = 4.554, currency = "EUR", financialCurrency = "SEK",
+            bookValuePerShare = 13.412, priceToBook = 0.3395, returnOnEquity = 0.10375)
+        val n = norm.fundamentals(f)
+        assertEquals(4.554 / (13.412 * 0.0886), n.priceToBook!!, 1e-9)
+        assertTrue(n.priceToBook!! in 3.5..4.0)
+        // samassa valuutassa P/B = kurssi / pääoma
+        val nda = norm.fundamentals(Fundamentals("NDA", price = 16.285, currency = "EUR", financialCurrency = "EUR", bookValuePerShare = 9.225))
+        assertEquals(16.285 / 9.225, nda.priceToBook!!, 1e-9)
+    }
+
+    @Test fun keyFiguresPreferForwardRoe() {
+        val f = Fundamentals("K", price = 25.0, currency = "EUR", priceToBook = 3.5, returnOnEquity = 0.159, forwardPe = 17.0)
+        val est = AnalystEstimate("Inderes", 25.0, "Vähennä", mapOf(2026 to 1.2), mapOf(2026 to 0.9), null,
+            bookValuePerShare = 8.18, roe = 0.150)
+        val a = ReturnModel.analyze(Holding("k", "Kesko", "KESKOB.HE"), f, estimates = listOf(est))
+        val k = KeyFigures.of(a)
+        assertEquals(3.5, k.priceToBook)
+        assertEquals(0.150, k.roe)
+        assertTrue(k.roeForward)
+        // ilman Yahoon P/B:tä käytetään Inderesin pääomaa
+        val k2 = KeyFigures.of(ReturnModel.analyze(Holding("k", "Kesko", "KESKOB.HE"), f.copy(priceToBook = null), estimates = listOf(est)))
+        assertEquals(25.0 / 8.18, k2.priceToBook!!, 1e-9)
+    }
+}
+
+class GrowthFiguresTest {
+    @Test fun epsPegRevenueEbitFromInderes() {
+        val today = java.time.LocalDate.of(2026, 12, 1)
+        val est = AnalystEstimate("Inderes", 25.0, "Vähennä",
+            eps = mapOf(2026 to 1.156, 2027 to 1.4915, 2028 to 1.642, 2029 to 1.7076),
+            dps = mapOf(2027 to 1.1155), date = null,
+            revenue = mapOf(2026 to 13.567e9, 2027 to 16.2785e9), ebit = mapOf(2026 to 726e6, 2027 to 918.1e6), reportCurrency = "EUR")
+        val f = Fundamentals("KESKOB.HE", price = 25.28, currency = "EUR")
+        val a = ReturnModel.analyze(Holding("k", "Kesko", "KESKOB.HE"), f, estimates = listOf(est), today = today)
+        val k = KeyFigures.of(a, today)
+        assertEquals(2027, k.revenueYear)
+        assertEquals(16.2785e9, k.revenue!!, 1.0)
+        assertEquals(16.2785 / 13.567 - 1, k.revenueGrowth!!, 1e-6)
+        assertEquals(918.1e6 / 16.2785e9, k.ebitMargin!!, 1e-9)
+        assertTrue(k.eps!! in 1.45..1.50)
+        // PEG = P/E / (3 v kasvu %): kasvu 2027->2029 ≈ 7 %
+        assertTrue(k.peg!! in 2.0..3.0, "peg=${k.peg}")
+        assertEquals("16,3 mrd EUR", KeyFigures.money(16.2785e9, "EUR"))
+    }
+
+    @Test fun yahooFallbacks() {
+        val f = Fundamentals("NVDA", price = 150.0, currency = "USD", financialCurrency = "USD", forwardPe = 9.0, forwardEps = 16.6,
+            trailingEps = 9.38, growthNextYear = 0.72, totalRevenue = 2.0e11, operatingMargins = 0.6, revenueGrowth = 0.5)
+        val k = KeyFigures.of(ReturnModel.analyze(Holding("n", "NVIDIA", "NVDA"), f))
+        assertEquals(16.6, k.eps)
+        assertEquals(0.6, k.ebitMargin)
+        assertEquals(2.0e11, k.revenue)
+        assertNull(k.revenueYear)
+        assertEquals(9.0 / 72.0, k.peg!!, 1e-6)
+    }
+}
