@@ -83,12 +83,25 @@ fun MainScreen(vm: MainViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var alertScreaming by remember { mutableStateOf(VixAlerts.screamingEnabled(context)) }
     var alertBuy by remember { mutableStateOf(VixAlerts.buyEnabled(context)) }
+    var bgAllowed by remember { mutableStateOf(VixAlerts.backgroundAllowed(context)) }
+    // Tila päivitetään, kun käyttäjä palaa asetuksista sovellukseen
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        bgAllowed = VixAlerts.backgroundAllowed(context)
+        onPauseOrDispose { }
+    }
+    fun askBackgroundOnce() {
+        if (VixAlerts.shouldAutoAskBackground(context)) {
+            VixAlerts.markBackgroundAsked(context)
+            VixAlerts.requestBackground(context)
+        }
+    }
     val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
-    // Lauseke hyväksytty -> pyydetään ilmoituslupa, jos hälytykset ovat päällä (Android 13+)
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { askBackgroundOnce() }
+    // Lauseke hyväksytty -> ilmoituslupa (Android 13+) ja sen jälkeen taustatoiminnan lupa, jos hälytykset ovat päällä
     androidx.compose.runtime.LaunchedEffect(state.disclaimerAccepted) {
-        if (state.disclaimerAccepted && (alertScreaming || alertBuy) && !VixAlerts.canNotify(context) && Build.VERSION.SDK_INT >= 33) {
-            permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (state.disclaimerAccepted && (alertScreaming || alertBuy)) {
+            if (!VixAlerts.canNotify(context) && Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else askBackgroundOnce()
         }
     }
 
@@ -135,6 +148,8 @@ fun MainScreen(vm: MainViewModel) {
                                 permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         },
+                        backgroundAllowed = bgAllowed,
+                        onAllowBackground = { VixAlerts.requestBackground(context) },
                         onTest = {
                             if (!VixAlerts.canNotify(context) && Build.VERSION.SDK_INT >= 33) {
                                 permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -443,11 +458,13 @@ fun VixCard(
     alertBuy: Boolean = false,
     onAlerts: (screaming: Boolean, buy: Boolean) -> Unit = { _, _ -> },
     onTest: () -> Unit = {},
+    backgroundAllowed: Boolean = true,
+    onAllowBackground: () -> Unit = {},
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("VIX – pelkoindeksi (tankkausajankohta)", fontWeight = FontWeight.Bold)
-            if (alertScreaming != null) VixAlertSettings(alertScreaming, alertBuy, onAlerts, onTest)
+            if (alertScreaming != null) VixAlertSettings(alertScreaming, alertBuy, onAlerts, onTest, backgroundAllowed, onAllowBackground)
             if (v == null) {
                 Text(error?.let { "VIX-haku epäonnistui: $it" } ?: "Haetaan…", fontSize = 13.sp)
                 return@Column
@@ -491,7 +508,10 @@ fun VixCard(
 
 /** Hälytysten kytkimet VIX-kortissa. */
 @Composable
-private fun VixAlertSettings(screaming: Boolean, buy: Boolean, onAlerts: (Boolean, Boolean) -> Unit, onTest: () -> Unit) {
+private fun VixAlertSettings(
+    screaming: Boolean, buy: Boolean, onAlerts: (Boolean, Boolean) -> Unit, onTest: () -> Unit,
+    backgroundAllowed: Boolean, onAllowBackground: () -> Unit,
+) {
     Column(Modifier.padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Switch(checked = screaming, onCheckedChange = { onAlerts(it, buy) })
@@ -507,6 +527,17 @@ private fun VixAlertSettings(screaming: Boolean, buy: Boolean, onAlerts: (Boolea
             Text("Tarkistus tunnin välein myös sovelluksen ollessa kiinni.", fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             androidx.compose.material3.TextButton(onClick = onTest) { Text("Testaa ilmoitus", fontSize = 12.sp) }
+        }
+        if (screaming || buy) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (backgroundAllowed) {
+                    Text("Taustatoiminta: sallittu ✓", fontSize = 12.sp, color = Positive, modifier = Modifier.weight(1f))
+                } else {
+                    Text("Taustatoiminta ei sallittu – virransäästö voi viivästyttää hälytyksiä.", fontSize = 12.sp,
+                        color = WarnColor, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = onAllowBackground) { Text("Salli taustatoiminta", fontSize = 12.sp) }
+                }
+            }
         }
     }
 }

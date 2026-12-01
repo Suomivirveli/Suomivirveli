@@ -109,6 +109,11 @@ ja enintään kerran päivässä tason pysyessä. Kun VIX laskee alle rajan, seu
 Sovelluksen yläosaan tulee näkyvä banneri. *Testaa ilmoitus* -painikkeella voi varmistaa, että ilmoitukset
 toimivat (Android 13+ kysyy ilmoitusluvan).
 
+**Taustatoiminta:** jotta virransäästö ei viivästytä taustatarkistusta, sovellus pyytää ensimmäisellä
+käynnistyksellä (ilmoitusluvan jälkeen) lupaa ohittaa akun optimointi (Androidin oma kysely). VIX-kortissa näkyy
+tila "Taustatoiminta: sallittu ✓" tai *Salli taustatoiminta* -painike. Joidenkin valmistajien (esim. Xiaomi,
+Huawei, Samsung) omat virransäästöasetukset voivat vaatia lisäksi sovelluksen sallimisen niiden asetuksista.
+
 ## Varoitukselliset yhtiöt
 Listan otsikon **Piilota ⚠ / Näytä ⚠** -napilla voi piilottaa riskivaroitukselliset yhtiöt.
 Valinta tallentuu; sijoitusnumerot pysyvät koko salkun järjestyksen mukaisina.

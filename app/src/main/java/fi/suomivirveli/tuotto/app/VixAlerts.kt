@@ -53,6 +53,37 @@ object VixAlerts {
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
+    /** Onko sovellus vapautettu akun optimoinnista (taustatarkistus ei viivästy virransäästön takia). */
+    fun backgroundAllowed(c: Context): Boolean {
+        val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        return pm.isIgnoringBatteryOptimizations(c.packageName)
+    }
+
+    /** Avaa Androidin "Salli taustatoiminta" -kyselyn (varalla akun optimoinnin asetussivu). */
+    fun requestBackground(c: Context) {
+        val ask = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            android.net.Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            c.startActivity(ask)
+        } catch (e: Exception) {
+            runCatching {
+                c.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    private const val KEY_BG_ASKED = "alert_bg_asked"
+
+    /** Kysytäänkö taustatoiminnan lupaa automaattisesti (vain kerran, kun hälytykset ovat päällä). */
+    fun shouldAutoAskBackground(c: Context): Boolean {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return (screamingEnabled(c) || buyEnabled(c)) && !backgroundAllowed(c) && !p.getBoolean(KEY_BG_ASKED, false)
+    }
+
+    fun markBackgroundAsked(c: Context) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BG_ASKED, true).apply()
+    }
+
     fun canNotify(c: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

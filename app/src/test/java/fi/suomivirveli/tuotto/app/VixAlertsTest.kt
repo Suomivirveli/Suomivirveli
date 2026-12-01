@@ -61,3 +61,28 @@ class VixAlertsTest {
         assertEquals(0, nm.allNotifications.size)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class BackgroundPermissionTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+
+    @Test fun requestsIgnoreBatteryOptimizations() {
+        val pm = app.getSystemService(android.os.PowerManager::class.java)
+        shadowOf(pm).setIgnoringBatteryOptimizations(app.packageName, false)
+        VixAlerts.setEnabled(app, screaming = true, buy = false)
+        assertTrue(!VixAlerts.backgroundAllowed(app))
+        assertTrue(VixAlerts.shouldAutoAskBackground(app))
+
+        VixAlerts.requestBackground(app)
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, started.action)
+        assertEquals("package:" + app.packageName, started.dataString)
+
+        VixAlerts.markBackgroundAsked(app)
+        assertTrue(!VixAlerts.shouldAutoAskBackground(app))       // kysytään automaattisesti vain kerran
+
+        shadowOf(pm).setIgnoringBatteryOptimizations(app.packageName, true)
+        assertTrue(VixAlerts.backgroundAllowed(app))
+    }
+}

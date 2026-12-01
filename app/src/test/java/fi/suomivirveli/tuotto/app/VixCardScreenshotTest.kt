@@ -39,7 +39,7 @@ class VixCardScreenshotTest {
             TuottoTheme {
                 Column(Modifier.background(MaterialTheme.colorScheme.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     VixBuyBanner(v55)
-                    VixCard(v55, null, alertScreaming = true, alertBuy = false)
+                    VixCard(v55, null, alertScreaming = true, alertBuy = false, backgroundAllowed = false)
                     KeyFiguresRow(fi.suomivirveli.tuotto.KeyFigures(0.043, 1.77, 0.15, true, 10.6))
                 }
             }
