@@ -78,17 +78,30 @@ Tulokset ilmestyvät kirjoittaessa; napauta oikeaa. Sovellus täydentää automa
 "Lisää käsin" -painikkeella pääsee edelleen syöttämään kaiken itse.
 
 ## Maailman parhaat tuotto-odotukset (valinnainen)
-Kortti **🌍 Maailman parhaat** → *Etsi 4 parasta*:
-1. Yahoo-osakeseulonta 26 maasta: kunkin maan suurimmat yhtiöt (markkina-arvo > 2 mrd USD, P/E 2–30).
-2. Esikarsinta vain ehdoilla, jotka joka tapauksessa sulkisivat yhtiön pois (tappiollinen ennuste,
-   P/E < 4 tai > 60, ADR-valuuttavirhe, kurssi ≥ 40 % alle vuoden huipun, ei analyytikkoseurantaa tai
-   myy-konsensus). Kaikki läpäisevät (~700) analysoidaan täydellä mallilla tavoitehintoineen
-   (Yahoo-tunnusluvut, pohjoismaisille myös Inderes). Pikapisteellä ei karsita, koska siitä puuttuu
-   tavoitehinta – muuten esim. Nvidia (tavoite +62 %) jäisi pois.
-3. Listalle vain riskittömät ja luotettavat: EI YHTÄÄN riskivaroitusta, riskiarvion tiedot saatavilla
-   (vapaa kassavirta, velka – rahoitusyhtiöiltä ei velkaa), ≥ 3 analyytikkoa tai Inderes,
-   ennuste-P/E ≥ 4 eikä alle puolet toteutuneesta (suojaa ADR-listausten valuuttavirheiltä).
+Kortti **🌍 Maailman parhaat** → *Hakuasetukset* → *Etsi*:
+
+**Säädettävät asetukset** (tallentuvat):
+- **Markkina-arvo (USD):** pikavalinnat (mikro 50–300 M$, pieni 300 M–2 mrd$, keski 2–10 mrd$, suuri yli 10 mrd$ …)
+  tai vapaa min/max. Raja muunnetaan kunkin maan valuuttaan; tarkka rajaus lasketaan itse (kurssi × osakemäärä),
+  koska Yahoon markkina-arvon yksikkö vaihtelee (esim. Lontoo: punnat/pennit).
+- **Analyytikkoseuranta:** vähintään 1, 2, 3 tai 5 analyytikkoa – tai Inderes-ennusteet.
+- **Inderes:** mukaan myös Inderesin seuraamat pohjoismaiset yhtiöt ilman Yahoo-analyytikoita (pienyhtiöt).
+- **Maat:** 26 maata, pikavalinnat Kaikki / Pohjoismaat / Eurooppa.
+- **Määrä:** 4, 10 tai 20 parasta.
+
+**Kattava haku:**
+1. Jokaisen valitun maan pääpörssien KAIKKI yhtiöt valitulla välillä (sivu kerrallaan, ei kiinteää rajaa).
+2. Seurannassa olevat: Yahoo-analyytikkoarvio tai Inderes-ennusteet.
+3. Esikarsinta vain ehdoilla, jotka joka tapauksessa sulkisivat yhtiön pois (tappiollinen ennuste,
+   P/E < 4 tai > 60, ADR-valuuttavirhe, kurssi ≥ 40 % alle vuoden huipun, myy-konsensus).
+4. Kaikki läpäisevät analysoidaan täydellä mallilla tavoitehintoineen (pikapisteellä ei karsita).
+5. Listalle vain yhtiöt ilman yhtään riskivaroitusta, riskitiedot saatavilla, ennuste-P/E 4–60.
    Sama yhtiö useassa pörssissä näytetään kerran.
+
+Tulos näyttää kattavuuden (seulottu / seurannassa / analysoitu / ehdot täyttää). Jos Yahoo rajoittaa
+pyyntöjä, haku keskeytyy hallitusti ja ilmoittaa sen; analysoidut muistetaan 6 h välimuistissa, joten
+uusintahaku jatkuu nopeasti. Esimerkkejä: oletus (yli 2 mrd $, 26 maata) ≈ 10 000 seulottua,
+≈ 2 700 analysoitua, ~2 min; Suomi 50 M–10 mrd $ ≈ 120 seulottua, ~30 s.
 
 **Analyysi**-painike avaa kirjallisen analyysin (tuotto-odotus, arvostus, kasvu ja kannattavuus,
 analyytikot, tase ja kassavirta, riskit, yhteenveto) ja *Lisää salkkuun* -painikkeen.

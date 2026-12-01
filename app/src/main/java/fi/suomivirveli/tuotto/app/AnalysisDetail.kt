@@ -2,6 +2,16 @@
 package fi.suomivirveli.tuotto.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.input.KeyboardType
+import fi.suomivirveli.tuotto.ScreenSettings
+import fi.suomivirveli.tuotto.WorldScreener
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -83,14 +93,124 @@ fun AnalysisDetailDialog(a: Analysis, onDismiss: () -> Unit, onEdit: (() -> Unit
     )
 }
 
+private data class SizePreset(val label: String, val min: Double, val max: Double?)
+
+private val SIZE_PRESETS = listOf(
+    SizePreset("Mikro 50–300 M$", 5e7, 3e8),
+    SizePreset("Pieni 300 M–2 mrd$", 3e8, 2e9),
+    SizePreset("Keski 2–10 mrd$", 2e9, 1e10),
+    SizePreset("Suuri yli 10 mrd$", 1e10, null),
+    SizePreset("Pienet+keski 50 M–10 mrd$", 5e7, 1e10),
+    SizePreset("Yli 2 mrd$", 2e9, null),
+    SizePreset("Kaikki yli 50 M$", 5e7, null),
+)
+
+private fun capText(v: Double): String = when {
+    v >= 1e9 -> ReturnModel.fmt1(v / 1e9).removeSuffix(",0") + " mrd$"
+    else -> (v / 1e6).toLong().toString() + " M$"
+}
+
+private fun fmtInt(n: Int) = String.format(java.util.Locale("fi", "FI"), "%,d", n).replace('\u00a0', ' ')
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WorldScreenCard(s: ScreenState, onRun: () -> Unit, onCancel: () -> Unit, onOpen: (Analysis) -> Unit) {
+private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -> Unit) {
+    var minText by remember(st.minCapUsd) { mutableStateOf((st.minCapUsd / 1e6).toLong().toString()) }
+    var maxText by remember(st.maxCapUsd) { mutableStateOf(st.maxCapUsd?.let { (it / 1e6).toLong().toString() } ?: "") }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Markkina-arvo (USD)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SIZE_PRESETS.forEach { p ->
+                FilterChip(
+                    selected = st.minCapUsd == p.min && st.maxCapUsd == p.max,
+                    onClick = { onChange(st.copy(minCapUsd = p.min, maxCapUsd = p.max)) },
+                    label = { Text(p.label, fontSize = 12.sp) },
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                minText, { t -> minText = t; t.trim().toDoubleOrNull()?.takeIf { it >= 0 }?.let { onChange(st.copy(minCapUsd = it * 1e6)) } },
+                label = { Text("Min, milj. $") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            OutlinedTextField(
+                maxText, { t -> maxText = t; if (t.isBlank()) onChange(st.copy(maxCapUsd = null)) else t.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let { onChange(st.copy(maxCapUsd = it * 1e6)) } },
+                label = { Text("Max, milj. $ (tyhjä = ∞)") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+
+        Text("Analyytikkoseuranta", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(1, 2, 3, 5).forEach { n ->
+                FilterChip(selected = st.minAnalysts == n, onClick = { onChange(st.copy(minAnalysts = n)) },
+                    label = { Text("vähintään $n", fontSize = 12.sp) })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = st.includeInderes, onCheckedChange = { onChange(st.copy(includeInderes = it)) })
+            Spacer(Modifier.width(8.dp))
+            Text("Myös Inderesin seuraamat pohjoismaiset (ilman Yahoo-analyytikoita)", fontSize = 12.sp)
+        }
+
+        Text("Näytettävien määrä", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(4, 10, 20).forEach { n ->
+                FilterChip(selected = st.count == n, onClick = { onChange(st.copy(count = n)) }, label = { Text("$n parasta", fontSize = 12.sp) })
+            }
+        }
+
+        Text("Maat (${st.regions.size}/${WorldScreener.REGIONS.size})", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val all = WorldScreener.REGIONS.map { it.code }.toSet()
+            val nordic = WorldScreener.REGIONS.filter { it.nordic }.map { it.code }.toSet()
+            val europe = nordic + setOf("gb", "de", "fr", "nl", "ch", "it", "es", "be", "at", "ie", "pt")
+            AssistChip(onClick = { onChange(st.copy(regions = all)) }, label = { Text("Kaikki", fontSize = 12.sp) })
+            AssistChip(onClick = { onChange(st.copy(regions = nordic)) }, label = { Text("Pohjoismaat", fontSize = 12.sp) })
+            AssistChip(onClick = { onChange(st.copy(regions = europe)) }, label = { Text("Eurooppa", fontSize = 12.sp) })
+            AssistChip(onClick = { onChange(st.copy(regions = emptySet())) }, label = { Text("Tyhjennä", fontSize = 12.sp) })
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            WorldScreener.REGIONS.forEach { r ->
+                FilterChip(
+                    selected = r.code in st.regions,
+                    onClick = { onChange(st.copy(regions = if (r.code in st.regions) st.regions - r.code else st.regions + r.code)) },
+                    label = { Text(r.name, fontSize = 12.sp) },
+                )
+            }
+        }
+        Text("Laaja haku (pienet yhtiöt, monta maata) käy läpi tuhansia yhtiöitä ja voi kestää useita minuutteja. " +
+            "Toistuvat haut ovat nopeampia välimuistin ansiosta.",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun WorldScreenCard(
+    s: ScreenState,
+    onRun: () -> Unit,
+    onCancel: () -> Unit,
+    onOpen: (Analysis) -> Unit,
+    onSettings: (ScreenSettings) -> Unit = {},
+) {
+    var showSettings by remember { mutableStateOf(false) }
+    val st = s.settings
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
-            Text("Seuloo 26 maan pörssit (yli 2 mrd USD yhtiöt) ja analysoi kaikki esikarsinnan läpäisevät (~700) täydellä mallilla, analyytikoiden tavoitehinnat mukaan lukien. Mukaan vain yhtiöt, joilla EI ole yhtään riskivaroitusta ja joista on riittävät tiedot (≥3 analyytikkoa tai Inderes). Kestää n. 30 s.",
+            val size = capText(st.minCapUsd) + (st.maxCapUsd?.let { " – " + capText(it) } ?: "+")
+            Text("Haku: $size · ${st.regions.size} maata · ≥${st.minAnalysts} analyytikkoa" +
+                (if (st.includeInderes) " tai Inderes" else "") + " · ${st.count} parasta. " +
+                "Kaikki rajat täyttävät seurannassa olevat analysoidaan täydellä mallilla; listalle vain yhtiöt ilman riskivaroituksia.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { showSettings = !showSettings }, enabled = !s.running) {
+                Text(if (showSettings) "Hakuasetukset ▴" else "Hakuasetukset ▾")
+            }
+            if (showSettings && !s.running) {
+                ScreenSettingsPanel(st, onSettings)
+                Spacer(Modifier.height(8.dp))
+            }
             when {
                 s.running -> {
                     Text("${s.step} (${s.done}/${s.total})", fontSize = 13.sp)
@@ -105,14 +225,15 @@ fun WorldScreenCard(s: ScreenState, onRun: () -> Unit, onCancel: () -> Unit, onO
                     s.error?.let { Text(it, color = Negative, fontSize = 13.sp) }
                     s.results.forEachIndexed { i, a ->
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                                .then(Modifier),
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("${i + 1}.", fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                            Text("${i + 1}.", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(a.holding.name, fontWeight = FontWeight.SemiBold)
-                                Text("${a.holding.symbol} · ${a.holding.note ?: ""}" + (if (a.risks.isNotEmpty()) " · ⚠ ${a.risks.size}" else ""),
+                                val n = a.fundamentals?.analystCount
+                                Text("${a.holding.symbol} · ${a.holding.note ?: ""}" +
+                                    (if (a.estimates.isNotEmpty()) " · Inderes" else n?.let { " · $it anal." } ?: ""),
                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(a.expected.total?.let { ReturnModel.pct(it) } ?: "–", color = returnColor(a.expected.total), fontWeight = FontWeight.Bold)
@@ -120,8 +241,17 @@ fun WorldScreenCard(s: ScreenState, onRun: () -> Unit, onCancel: () -> Unit, onO
                             OutlinedButton(onClick = { onOpen(a) }) { Text("Analyysi", fontSize = 12.sp) }
                         }
                     }
+                    s.result?.let { r ->
+                        Text("Seulottu ${fmtInt(r.scanned)} yhtiötä · seurannassa ${fmtInt(r.covered)} · analysoitu ${fmtInt(r.analyzed)}/${fmtInt(r.toAnalyze)} · ehdot täyttää ${fmtInt(r.eligible)}",
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (r.rateLimited) Text("⚠ Yahoo rajoitti hakuja: analysoitu ${fmtInt(r.analyzed)}/${fmtInt(r.toAnalyze)}, tulos voi olla puutteellinen. Yritä muutaman minuutin päästä uudelleen – jo analysoidut tulevat välimuistista.",
+                            fontSize = 12.sp, color = WarnColor)
+                        if (r.failedRegions.isNotEmpty()) Text("Seulonta epäonnistui: ${r.failedRegions.joinToString()}", fontSize = 12.sp, color = WarnColor)
+                    }
                     s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Button(onClick = onRun) { Text(if (s.results.isEmpty()) "Etsi 4 parasta" else "Hae uudelleen") }
+                    Button(onClick = onRun, enabled = st.regions.isNotEmpty()) {
+                        Text(if (s.results.isEmpty()) "Etsi ${st.count} parasta" else "Hae uudelleen")
+                    }
                 }
             }
         }

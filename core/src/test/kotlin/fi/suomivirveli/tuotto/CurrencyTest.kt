@@ -32,6 +32,22 @@ class CurrencyTest {
         assertTrue(ok.forwardPe!! in 15.0..25.0, "pe=${ok.forwardPe}")
     }
 
+    @Test fun handlesPenceAndPounds() {
+        // Lontoo: kurssi penneinä (GBp), EPS puntina (GBP) – dotdigital-tapaus
+        val y = object { fun rate(f: String, t: String): Double? {
+            val (fm, ff) = YahooClient.majorUnit(f); val (tm, tf) = YahooClient.majorUnit(t)
+            val major = if (fm == tm) 1.0 else null ?: return null
+            return major * tf / ff
+        } }
+        val n = CurrencyNormalizer(y::rate)
+        val f = Fundamentals("DOTD.L", price = 54.6, currency = "GBp", financialCurrency = "GBP", forwardEps = 0.061, forwardPe = 895.0)
+        val fixed = n.fundamentals(f)
+        assertEquals(6.1, fixed.forwardEps!!, 1e-9)
+        assertEquals(54.6 / 6.1, fixed.forwardPe!!, 1e-6)
+        assertEquals(100.0, y.rate("GBP", "GBp")!!, 1e-9)
+        assertEquals(0.01, y.rate("GBp", "GBP")!!, 1e-12)
+    }
+
     @Test fun dropsEstimateWhenNoFxRate() {
         assertNull(norm.estimate(telia.copy(currency = "NOK"), "EUR"))
         assertEquals(telia, norm.estimate(telia, "SEK"))      // sama valuutta -> ennallaan

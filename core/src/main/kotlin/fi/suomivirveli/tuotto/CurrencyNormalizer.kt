@@ -13,9 +13,9 @@ class CurrencyNormalizer(private val rate: (String, String) -> Double?) {
 
     /** Muuntaa ennusteen kurssin valuuttaan. null = muunnos ei onnistunut (ennustetta ei pidä käyttää). */
     fun estimate(e: AnalystEstimate, quoteCurrency: String?): AnalystEstimate? {
-        val from = e.currency?.uppercase() ?: return e
-        val to = quoteCurrency?.uppercase() ?: return e
-        if (from == to) return e
+        val from = e.currency ?: return e
+        val to = quoteCurrency ?: return e
+        if (from == to) return e   // kirjainkoko merkitsee: GBp (penni) ≠ GBP (punta)
         val r = rate(from, to) ?: return null
         return e.copy(
             targetPrice = e.targetPrice?.times(r),
@@ -33,9 +33,9 @@ class CurrencyNormalizer(private val rate: (String, String) -> Double?) {
      */
     fun fundamentals(f: Fundamentals): Fundamentals {
         val price = f.price ?: return f
-        val cur = f.currency?.uppercase() ?: return f
-        val fin = f.financialCurrency?.uppercase() ?: return f
-        if (cur == fin) return f
+        val cur = f.currency ?: return f
+        val fin = f.financialCurrency ?: return f
+        if (cur == fin) return f   // kirjainkoko merkitsee: GBp (penni) ≠ GBP (punta)
         val r by lazy { rate(fin, cur) }
         fun plausibleTarget(t: Double) = t / price in 0.33..3.0
         fun plausiblePe(eps: Double) = eps <= 0 || (price / eps) in 4.0..200.0

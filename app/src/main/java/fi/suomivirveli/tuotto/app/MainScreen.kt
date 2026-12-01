@@ -112,7 +112,7 @@ fun MainScreen(vm: MainViewModel) {
                 item { VixCard(state.vix, state.vixError) }
                 item {
                     WorldScreenCard(screen, onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
-                        onOpen = { detail = it; detailFromScreen = true })
+                        onOpen = { detail = it; detailFromScreen = true }, onSettings = { vm.updateScreenSettings(it) })
                 }
                 val warnedCount = state.analyses.count { it.risks.isNotEmpty() }
                 item {
@@ -404,7 +404,7 @@ fun MethodNote(fairPe: Double) {
                 "• Arvostus: forward-P/E:n oletetaan palautuvan normaaliin P/E:hen (${ReturnModel.fmt1(fairPe)}) viidessä vuodessa (rajattu ±8 %/v).\n" +
                 "• Jos tavoitehinta on: 70 % malli + 30 % tavoitehinnan nousuvara + osinko.\n" +
                 "Napauta yhtiötä nähdäksesi analyysin; sieltä Muokkaa-napilla OP:n luvut ja omat oletukset.\n" +
-                "Maailman parhaat: Yahoo-seulonta 26 maasta (markkina-arvo > 2 mrd USD, P/E 2–30), kaikki esikarsinnan läpäisevät (~700) analysoidaan täysin; mukaan vain yhtiöt ilman riskivaroituksia.\n\n" +
+                "Maailman parhaat: kattava Yahoo-seulonta valituista maista säädettävällä markkina-arvovälillä (Hakuasetukset); kaikki analyytikko- tai Inderes-seurannassa olevat analysoidaan täysin; mukaan vain yhtiöt ilman riskivaroituksia.\n" +
                 "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance, Cboe.\n\n" +
                 "VASTUUVAPAUS: Ohjelma vain laskee tuotto-odotuksen analyytikkojen eteenpäin katsovista ennusteista " +
                 "ja järjestää yhtiöt laskennallisesti. Tämä ei ole sijoitusneuvontaa vaan puhdasta matematiikkaa. " +

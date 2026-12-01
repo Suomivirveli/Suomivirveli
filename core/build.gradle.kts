@@ -22,5 +22,6 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     systemProperty("live", providers.gradleProperty("live").orNull ?: "false")
+    providers.gradleProperty("screen").orNull?.let { systemProperty("screen", it) }
     testLogging { showStandardStreams = true }
 }

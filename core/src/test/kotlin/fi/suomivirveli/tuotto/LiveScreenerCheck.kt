@@ -3,19 +3,23 @@ package fi.suomivirveli.tuotto
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 
+/** Live: ./gradlew -PcoreOnly=true -Plive=true :core:test --tests '*LiveScreenerCheck*' [-Pscreen=small|default] */
 class LiveScreenerCheck {
     @Test fun live() {
         if (System.getProperty("live") != "true") return
-        val y = YahooClient()
-        val rows = y.screen("fi", 10)
-        println("SCREEN fi: ${rows.size} " + rows.take(5).joinToString { "${it.symbol} pe=${it.forwardPe} dy=${it.dividendYield} epsF=${it.epsForward} epsT=${it.epsTrailing}" })
-        if (rows.isEmpty()) return
+        val mode = System.getProperty("screen") ?: "default"
+        val settings = when (mode) {
+            "small" -> ScreenSettings(minCapUsd = 3e8, maxCapUsd = 2e9, minAnalysts = 1, count = 10)
+            "smallnordic" -> ScreenSettings(minCapUsd = 5e7, maxCapUsd = 2e9, regions = setOf("fi", "se", "no", "dk"), minAnalysts = 1, count = 10)
+            else -> ScreenSettings()
+        }
+        val sc = WorldScreener()
         val t0 = System.currentTimeMillis()
-        val best = runBlocking { WorldScreener(y).findBest(4) { p -> if (p.done == p.total) println("PROGRESS ${p.step} ${p.done}/${p.total}") } }
-        println("TIME ${(System.currentTimeMillis() - t0) / 1000} s")
-        best.forEach { a ->
-            println("BEST ${a.holding.name} ${a.holding.symbol} (${a.holding.note}) total=${a.expected.total?.let { ReturnModel.pct(it) }} pe=${a.expected.forwardPe} src=${a.expected.source} risks=${a.risks.map { it.reason }}")
-            AnalysisWriter.write(a).forEach { (t, b) -> println("   [$t] $b") }
+        var last = ""
+        val r = runBlocking { sc.search(settings) { p -> val s = "${p.step}"; if (s != last) { println("STEP $s"); last = s } } }
+        println("RESULT mode=$mode time=${(System.currentTimeMillis() - t0) / 1000}s scanned=${r.scanned} covered=${r.covered} toAnalyze=${r.toAnalyze} analyzed=${r.analyzed} eligible=${r.eligible} rateLimited=${r.rateLimited} failed=${r.failedRegions}")
+        r.best.forEachIndexed { i, a ->
+            println("BEST ${i + 1}. ${a.holding.name} ${a.holding.symbol} (${a.holding.note}) ${a.expected.total?.let(ReturnModel::pct)} src=${a.expected.source} n=${a.fundamentals?.analystCount} pe=${a.expected.forwardPe?.let(ReturnModel::fmt1)} g=${a.expected.growthPart?.let(ReturnModel::pct)} anal=${a.expected.analystReturn?.let(ReturnModel::pct)}")
         }
     }
 }

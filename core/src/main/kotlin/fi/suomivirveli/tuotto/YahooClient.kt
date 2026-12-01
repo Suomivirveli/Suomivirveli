@@ -47,12 +47,43 @@ class YahooClient(client: OkHttpClient? = null) {
     private val json = Json { ignoreUnknownKeys = true }
     @Volatile private var crumb: String? = null
 
-    private fun get(url: String): Pair<Int, String> {
-        val req = Request.Builder().url(url)
+    /** Peräkkäiset pyyntörajoitukset (HTTP 429), jotka eivät menneet läpi odottamallakaan. */
+    private val consecutive429 = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** true, jos Yahoo rajoittaa pyyntöjä eikä odottaminen auttanut – laajat haut kannattaa keskeyttää. */
+    val rateLimited: Boolean get() = consecutive429.get() >= 3
+
+    /** Suorittaa pyynnön; HTTP 429:ssä odottaa (8 s, 16 s) ja yrittää uudelleen. */
+    private fun execute(req: Request): Pair<Int, String> {
+        var wait = 8_000L
+        repeat(3) { attempt ->
+            val r = http.newCall(req).execute().use { it.code to (it.body?.string() ?: "") }
+            if (r.first != 429) { consecutive429.set(0); return r }
+            if (attempt < 2) { Thread.sleep(wait); wait *= 2 }
+        }
+        consecutive429.incrementAndGet()
+        return 429 to ""
+    }
+
+    private fun get(url: String): Pair<Int, String> = execute(
+        Request.Builder().url(url)
             .header("User-Agent", UA)
             .header("Accept", "application/json,text/plain,*/*")
             .build()
-        http.newCall(req).execute().use { return it.code to (it.body?.string() ?: "") }
+    )
+
+    /** GET crumbilla (sisäiseen käyttöön ja testeihin). */
+    fun debugGet(url: String): Pair<Int, String> {
+        val c = ensureCrumb()
+        return get(url + (if (c != null) (if (url.contains('?')) "&" else "?") + "crumb=" + URLEncoder.encode(c, "UTF-8") else ""))
+    }
+
+    /** POST crumbilla (sisäiseen käyttöön ja testeihin). */
+    fun debugPost(url: String, body: String): Pair<Int, String> {
+        val c = ensureCrumb() ?: return 0 to ""
+        val req = Request.Builder().url(url + "&crumb=" + URLEncoder.encode(c, "UTF-8"))
+            .header("User-Agent", UA).post(body.toRequestBody("application/json".toMediaType())).build()
+        return http.newCall(req).execute().use { it.code to (it.body?.string() ?: "") }
     }
 
     private fun ensureCrumb(): String? {
@@ -114,8 +145,20 @@ class YahooClient(client: OkHttpClient? = null) {
     /** VIX: ensisijaisesti Yahoo, varalla Cboen virallinen päivädata (CSV). */
     private val fxCache = java.util.concurrent.ConcurrentHashMap<String, Double>()
 
-    /** Valuuttakurssi: 1 [from] = x [to]. Yahoo-tunnus esim. SEKEUR=X. null jos ei saatavilla. */
+    /**
+     * Valuuttakurssi: 1 [from] = x [to]. Yahoo-tunnus esim. SEKEUR=X. null jos ei saatavilla.
+     * Tunnistaa alayksiköt (kirjainkoko merkitsee): GBp/GBX = 1/100 GBP, ZAc = 1/100 ZAR, ILA = 1/100 ILS.
+     */
     fun fxRate(from: String, to: String): Double? {
+        if (from == to) return 1.0
+        val (fMajor, fFactor) = majorUnit(from)
+        val (tMajor, tFactor) = majorUnit(to)
+        val major = fxRateMajor(fMajor, tMajor) ?: return null
+        // 1 from = (1/fFactor) fMajor = major/fFactor tMajor = major*tFactor/fFactor to
+        return major * tFactor / fFactor
+    }
+
+    private fun fxRateMajor(from: String, to: String): Double? {
         val f = from.uppercase(); val t = to.uppercase()
         if (f == t) return 1.0
         val key = "$f$t"
@@ -160,41 +203,55 @@ class YahooClient(client: OkHttpClient? = null) {
         val fiftyTwoWeekHigh: Double? = null,
         /** Yahoo "averageAnalystRating", esim. "2.2 - Buy" -> 2.2 (1 = vahva osta … 5 = myy). */
         val analystRating: Double? = null,
+        val sharesOutstanding: Double? = null,
     )
 
     /**
-     * Yahoo-osakeseulonta yhdelle maalle: suurimmat yhtiöt (markkina-arvo > [minMarketCap] USD,
-     * P/E 2–30). Vaatii evästeen ja crumbin. Palauttaa tyhjän, jos haku epäonnistuu.
+     * Yksi sivu Yahoo-osakeseulontaa: maan [exchanges]-pörssien yhtiöt, joiden markkina-arvo on
+     * paikallisessa valuutassa välillä [minLocal]–[maxLocal] (null = ei ylärajaa), suurimmasta alkaen.
+     * Palauttaa (kokonaismäärä, rivit) tai null, jos haku epäonnistui. Vaatii evästeen ja crumbin.
      */
-    fun screen(region: String, size: Int = 100, minMarketCap: Double = 2e9): List<ScreenRow> {
+    fun screenPage(region: String, exchanges: List<String>, minLocal: Double, maxLocal: Double?, offset: Int, size: Int = 250): Pair<Int, List<ScreenRow>>? {
         val body = buildJsonObject {
-            put("offset", 0); put("size", size)
+            put("offset", offset); put("size", size)
             put("sortField", "intradaymarketcap"); put("sortType", "DESC")
             put("quoteType", "EQUITY")
             putJsonObject("query") {
                 put("operator", "AND")
                 putJsonArray("operands") {
                     addJsonObject { put("operator", "EQ"); putJsonArray("operands") { add("region"); add(region) } }
-                    addJsonObject { put("operator", "GT"); putJsonArray("operands") { add("intradaymarketcap"); add(minMarketCap) } }
-                    addJsonObject { put("operator", "BTWN"); putJsonArray("operands") { add("peratio.lasttwelvemonths"); add(2); add(30) } }
+                    if (exchanges.isNotEmpty()) addJsonObject {
+                        put("operator", "or")
+                        putJsonArray("operands") {
+                            exchanges.forEach { ex -> addJsonObject { put("operator", "EQ"); putJsonArray("operands") { add("exchange"); add(ex) } } }
+                        }
+                    }
+                    if (maxLocal != null) {
+                        addJsonObject { put("operator", "BTWN"); putJsonArray("operands") { add("intradaymarketcap"); add(minLocal); add(maxLocal) } }
+                    } else {
+                        addJsonObject { put("operator", "GT"); putJsonArray("operands") { add("intradaymarketcap"); add(minLocal) } }
+                    }
                 }
             }
             put("userId", ""); put("userIdType", "guid")
         }.toString()
         for (attempt in 0..1) {
-            val c = ensureCrumb() ?: return emptyList()
+            val c = ensureCrumb() ?: return null
             val url = "https://query2.finance.yahoo.com/v1/finance/screener?crumb=${URLEncoder.encode(c, "UTF-8")}&lang=en-US&region=US&formatted=false"
             val req = Request.Builder().url(url)
                 .header("User-Agent", UA)
                 .header("Accept", "application/json")
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
-            val (code, text) = runCatching { http.newCall(req).execute().use { it.code to (it.body?.string() ?: "") } }.getOrNull() ?: return emptyList()
+            val (code, text) = runCatching { execute(req) }.getOrNull() ?: return null
             if (code == 401 || code == 403) { crumb = null; continue }
-            if (code != 200) return emptyList()
-            return parseScreen(text)
+            if (code != 200) return null
+            val total = runCatching {
+                json.parseToJsonElement(text).obj?.get("finance").obj?.get("result").arr?.firstOrNull().obj?.get("total").num?.toInt()
+            }.getOrNull() ?: 0
+            return total to parseScreen(text)
         }
-        return emptyList()
+        return null
     }
 
     fun parseScreen(text: String): List<ScreenRow> {
@@ -219,6 +276,7 @@ class YahooClient(client: OkHttpClient? = null) {
                 trailingPe = o["trailingPE"].raw,
                 fiftyTwoWeekHigh = o["fiftyTwoWeekHigh"].raw,
                 analystRating = o["averageAnalystRating"].str?.substringBefore(' ')?.replace(',', '.')?.toDoubleOrNull(),
+                sharesOutstanding = o["sharesOutstanding"].raw,
             )
         }
     }
@@ -301,6 +359,14 @@ class YahooClient(client: OkHttpClient? = null) {
     }
 
     companion object {
+        /** Alayksikkö -> (pääyksikkö, montako alayksikköä pääyksikössä). Kirjainkoko merkitsee (GBp ≠ GBP). */
+        fun majorUnit(code: String): Pair<String, Double> = when (code) {
+            "GBp", "GBX" -> "GBP" to 100.0
+            "ZAc", "ZAC" -> "ZAR" to 100.0
+            "ILA" -> "ILS" to 100.0
+            else -> code.uppercase() to 1.0
+        }
+
         const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
     }
 }

@@ -5,48 +5,131 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.pow
 
 /**
- * Etsii maailman pörsseistä yhtiöt, joilla on paras tuotto-odotus samalla mallilla kuin omassa salkussa.
+ * Pörssimaa: Yahoo-alue, pääpörssien koodit ja valuutta (seulonnan markkina-arvo on paikallisessa valuutassa).
+ * [minorUnits]: kurssit alayksikössä (Lontoo: pennit) – Yahoon markkina-arvon yksikkö vaihtelee silloin
+ * yhtiöittäin, joten seulonnassa käytetään väljiä rajoja ja tarkka rajaus tehdään itse laskettuna.
+ */
+data class Region(val code: String, val name: String, val exchanges: List<String>, val currency: String,
+                  val nordic: Boolean = false, val minorUnits: Boolean = false)
+
+/** Maailmanhaun säädettävät asetukset. */
+data class ScreenSettings(
+    /** Markkina-arvon alaraja, USD. */
+    val minCapUsd: Double = 2e9,
+    /** Markkina-arvon yläraja, USD (null = ei ylärajaa). */
+    val maxCapUsd: Double? = null,
+    /** Haettavat maat (Region.code). */
+    val regions: Set<String> = WorldScreener.REGIONS.map { it.code }.toSet(),
+    /** Vähintään näin monta analyytikkoa (Yahoo) – tai Inderes-ennusteet. */
+    val minAnalysts: Int = 3,
+    /** Otetaanko mukaan Inderesin seuraamat pohjoismaiset yhtiöt, vaikka Yahoossa ei olisi analyytikoita. */
+    val includeInderes: Boolean = true,
+    /** Montako parasta näytetään. */
+    val count: Int = 4,
+)
+
+/** Haun tulos ja kattavuus. */
+data class ScreenResult(
+    val best: List<Analysis>,
+    /** Seulonnan läpi käydyt yhtiöt (kaikki valituilla rajoilla). */
+    val scanned: Int,
+    /** Analyytikko- tai Inderes-seurannassa olevat. */
+    val covered: Int,
+    /** Esikarsinnan läpäisseet, eli täyteen analyysiin menevät. */
+    val toAnalyze: Int,
+    /** Täydellä mallilla analysoidut. */
+    val analyzed: Int,
+    /** Kelpoisuusehdot täyttäneet (ei varoituksia jne.). */
+    val eligible: Int,
+    /** Yahoo rajoitti pyyntöjä ja haku jäi kesken. */
+    val rateLimited: Boolean,
+    /** Maat, joiden seulonta epäonnistui. */
+    val failedRegions: List<String>,
+)
+
+/**
+ * Etsii valituista pörsseistä yhtiöt, joilla on paras tuotto-odotus samalla mallilla kuin omassa salkussa.
  *
- * 1. Yahoo-seulonta ~25 maasta: kunkin maan suurimmat yhtiöt (markkina-arvo > 2 mrd USD, P/E 2–30).
- * 2. Pikapisteytys seulonnan luvuilla (osinko + kasvu + arvostus).
- * 3. Täysi analyysi 20 parhaalle (Yahoo-tunnusluvut + Inderes pohjoismaisille), vakavat riskit pois.
+ * 1. Kattava Yahoo-seulonta: jokaisen valitun maan pääpörssien KAIKKI yhtiöt valitulla
+ *    markkina-arvovälillä (sivu kerrallaan, raja muunnetaan USD:stä maan valuuttaan).
+ * 2. Seuranta: Yahoo-analyytikkoarvio olemassa TAI (pohjoismaat) Inderes seuraa yhtiötä.
+ * 3. Esikarsinta vain ehdoilla, jotka joka tapauksessa sulkisivat yhtiön pois.
+ * 4. Täysi analyysi kaikille (Yahoo-tunnusluvut + Inderes pohjoismaisille), välimuistilla.
+ * 5. Listalle vain yhtiöt ilman yhtään riskivaroitusta ja riittävällä seurannalla.
+ *
+ * Instanssi kannattaa pitää elossa (esim. ViewModelissa): välimuisti nopeuttaa uusintahakuja.
  */
 class WorldScreener(
     private val yahoo: YahooClient = YahooClient(),
     private val inderes: InderesClient = InderesClient(),
 ) {
     companion object {
-        /** Turvaraja täyteen analyysiin (tyypillisesti esikarsinnan läpäisee ~700 yhtiötä, kaikki analysoidaan). */
-        const val MAX_FULL = 1500
+        /** Seulonnan turvaraja sivuille maata kohden (250 yhtiötä/sivu). */
+        const val MAX_PAGES_PER_REGION = 40
+        /** Välimuistin voimassaolo. */
+        const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
 
         val REGIONS = listOf(
-            "us", "ca", "gb", "de", "fr", "nl", "ch", "se", "no", "dk", "fi", "it", "es", "be", "at",
-            "ie", "pt", "jp", "au", "hk", "sg", "kr", "tw", "in", "br", "mx",
+            Region("fi", "Suomi", listOf("HEL"), "EUR", nordic = true),
+            Region("se", "Ruotsi", listOf("STO"), "SEK", nordic = true),
+            Region("no", "Norja", listOf("OSL"), "NOK", nordic = true),
+            Region("dk", "Tanska", listOf("CPH"), "DKK", nordic = true),
+            Region("us", "USA", listOf("NMS", "NYQ", "NGM", "NCM", "ASE"), "USD"),
+            Region("ca", "Kanada", listOf("TOR", "VAN"), "CAD"),
+            Region("gb", "Iso-Britannia", listOf("LSE"), "GBP", minorUnits = true), // kurssit penneinä (GBp)
+            Region("de", "Saksa", listOf("GER"), "EUR"),
+            Region("fr", "Ranska", listOf("PAR"), "EUR"),
+            Region("nl", "Alankomaat", listOf("AMS"), "EUR"),
+            Region("ch", "Sveitsi", listOf("EBS"), "CHF"),
+            Region("it", "Italia", listOf("MIL"), "EUR"),
+            Region("es", "Espanja", listOf("MCE"), "EUR"),
+            Region("be", "Belgia", listOf("BRU"), "EUR"),
+            Region("at", "Itävalta", listOf("VIE"), "EUR"),
+            Region("ie", "Irlanti", listOf("ISE"), "EUR"),
+            Region("pt", "Portugali", listOf("LIS"), "EUR"),
+            Region("jp", "Japani", listOf("JPX"), "JPY"),
+            Region("au", "Australia", listOf("ASX"), "AUD"),
+            Region("hk", "Hongkong", listOf("HKG"), "HKD"),
+            Region("sg", "Singapore", listOf("SES"), "SGD"),
+            Region("kr", "Etelä-Korea", listOf("KSC", "KOE"), "KRW"),
+            Region("tw", "Taiwan", listOf("TAI", "TWO"), "TWD"),
+            Region("in", "Intia", listOf("NSI", "BSE"), "INR"),
+            Region("br", "Brasilia", listOf("SAO"), "BRL"),
+            Region("mx", "Meksiko", listOf("MEX"), "MXN"),
         )
 
         /**
          * Esikarsinta seulonnan luvuilla – vain ehdot, jotka joka tapauksessa sulkisivat yhtiön pois
-         * (eligible / riskivaroitukset), joten yksikään listalle kelpaava ei karsiudu tässä.
+         * (kelpoisuusehdot / riskivaroitukset), joten yksikään listalle kelpaava ei karsiudu tässä.
+         * [inderesCovered]: Inderes seuraa yhtiötä (Yahoon luvut voivat silloin puuttua).
          */
-        fun preFilter(r: YahooClient.ScreenRow): Boolean {
+        fun preFilter(r: YahooClient.ScreenRow, inderesCovered: Boolean = false): Boolean {
             val price = r.price ?: return false
+            r.fiftyTwoWeekHigh?.let { if (it > 0 && price / it - 1 <= -0.40) return false } // kurssiromahdus = varoitus
+            if (inderesCovered && r.analystRating == null) {
+                // Vain Inderes-seuranta: Yahoon ennusteita ei välttämättä ole – karsitaan vain selvät tapaukset
+                if (r.epsForward != null && r.epsForward <= 0) return false
+                return true
+            }
             val eps = r.epsForward?.takeIf { it > 0 } ?: return false          // tappiollinen ennuste
             val pe = r.forwardPe?.takeIf { it > 0 } ?: (price / eps)
             if (pe < 4 || pe > 60) return false                                 // mahdoton tai valuuttavirhe
             r.trailingPe?.let { if (it > 0 && pe < it * 0.5) return false }     // ADR-valuuttavirhe
-            r.fiftyTwoWeekHigh?.let { if (it > 0 && price / it - 1 <= -0.40) return false } // kurssiromahdus = varoitus
             if (r.analystRating == null) return false                           // ei analyytikkoseurantaa
             if (r.analystRating >= 3.5) return false                            // myy-konsensus = varoitus
             return true
         }
 
-        /** Nopea arvio seulonnan luvuista samalla kaavalla kuin ReturnModel (ilman analyytikkotavoitetta). */
+        /** Nopea arvio seulonnan luvuista (vain analyysijärjestykseen – EI karsintaan, koska tavoitehinta puuttuu). */
         fun quickScore(r: YahooClient.ScreenRow, fairPe: Double = ReturnModel.DEFAULT_FAIR_PE): Double? {
             val pe = r.forwardPe?.takeIf { it > 0 }
                 ?: if (r.price != null && r.epsForward != null && r.epsForward > 0) r.price / r.epsForward else null
@@ -59,90 +142,175 @@ class WorldScreener(
             val v = ((fairPe / pe).pow(1 / ReturnModel.YEARS) - 1).coerceIn(-0.08, 0.08)
             return div + g + v
         }
+
+        /**
+         * Parhaiden listalle kelpaa vain luotettava ja riskitön tulos:
+         *  - EI YHTÄÄN riskivaroitusta
+         *  - riskiarvioon tarvittavat tiedot saatavilla (vapaa kassavirta; muilta kuin rahoitusyhtiöiltä
+         *    myös velka), ettei puuttuva data näytä riskittömältä
+         *  - vähintään [minAnalysts] analyytikkoa (Yahoo) tai Inderes-ennusteet
+         *  - ennuste-P/E vähintään 4 eikä alle puolet toteutuneesta P/E:stä (ADR-valuuttavirheet)
+         */
+        fun eligible(a: Analysis, minAnalysts: Int = 3): Boolean {
+            if (a.expected.total == null || a.risks.isNotEmpty()) return false
+            val f = a.fundamentals ?: return false
+            val financial = f.sector?.contains("Financial", ignoreCase = true) == true
+            if (!financial && (f.freeCashflow == null || (f.debtToEquity == null && f.totalDebt == null))) return false
+            val pe = a.expected.forwardPe ?: return false
+            if (pe < 4 || pe > 60) return false
+            f.trailingPe?.let { if (it > 0 && pe < it * 0.5) return false }
+            return a.estimates.isNotEmpty() || (f.analystCount ?: 0) >= minAnalysts
+        }
+
+        private fun isNordic(symbol: String) = symbol.substringAfterLast('.', "").uppercase() in setOf("HE", "ST", "OL", "CO")
     }
+
+    /** Taaksepäin yhteensopiva: vanha kutsu ilman asetuksia. */
+    fun eligible(a: Analysis): Boolean = Companion.eligible(a)
 
     data class Progress(val step: String, val done: Int, val total: Int)
 
-    suspend fun findBest(
-        count: Int = 4,
-        fairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
-        onProgress: (Progress) -> Unit = {},
-    ): List<Analysis> = withContext(Dispatchers.IO) {
-        val gate = Semaphore(8)
-        var doneRegions = 0
-        onProgress(Progress("Seulotaan pörssejä", 0, REGIONS.size))
-        val rows = coroutineScope {
-            REGIONS.map { region ->
+    private data class Cached<T>(val value: T, val at: Long)
+    private val fundCache = ConcurrentHashMap<String, Cached<Fundamentals?>>()
+    private val estCache = ConcurrentHashMap<String, Cached<AnalystEstimate?>>()
+    @Volatile private var inderesDirectory: Cached<Map<String, String>>? = null
+
+    private fun <T> ConcurrentHashMap<String, Cached<T>>.fresh(key: String): Cached<T>? =
+        get(key)?.takeIf { System.currentTimeMillis() - it.at < CACHE_TTL_MS }
+
+    /** Inderesin koko yhtiöhakemisto: Yahoo-tunnus -> Inderes-tunniste (pohjoismaiset). Välimuistissa. */
+    private suspend fun inderesSymbols(onProgress: (Progress) -> Unit): Map<String, String> {
+        inderesDirectory?.takeIf { System.currentTimeMillis() - it.at < CACHE_TTL_MS }?.let { return it.value }
+        val first = inderes.directoryPage(1) ?: return emptyMap()
+        val per = first.entries.size.takeIf { it > 0 } ?: return emptyMap()
+        val pages = (first.totalCount + per - 1) / per
+        val done = AtomicInteger(1)
+        val gate = Semaphore(6)
+        val all = coroutineScope {
+            (2..pages).map { p ->
                 async {
                     gate.withPermit {
-                        val r = runCatching { yahoo.screen(region) }.getOrDefault(emptyList())
-                        synchronized(this@WorldScreener) { doneRegions++ }
-                        onProgress(Progress("Seulotaan pörssejä", doneRegions, REGIONS.size))
-                        r
+                        val e = inderes.directoryPage(p)?.entries ?: emptyList()
+                        onProgress(Progress("Haetaan Inderesin seurantalista", done.incrementAndGet(), pages))
+                        e
+                    }
+                }
+            }.awaitAll().flatten()
+        } + first.entries
+        val map = all.mapNotNull { e -> InderesClient.yahooSymbol(e.symbol, e.region)?.let { it.uppercase() to e.slug } }.toMap()
+        inderesDirectory = Cached(map, System.currentTimeMillis())
+        return map
+    }
+
+    /** Markkina-arvo USD:nä: kurssi × osakemäärä muunnettuna rivin valuutasta (GBp, JPY …). null jos ei laskettavissa. */
+    fun capUsd(r: YahooClient.ScreenRow): Double? {
+        val price = r.price ?: return null
+        val shares = r.sharesOutstanding?.takeIf { it > 0 } ?: return null
+        val cur = r.currency ?: return null
+        val fx = yahoo.fxRate(cur, "USD") ?: return null
+        return price * shares * fx
+    }
+
+    /** Uusi rajapinta: kattava ja säädettävä haku. */
+    suspend fun search(
+        settings: ScreenSettings = ScreenSettings(),
+        fairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
+        onProgress: (Progress) -> Unit = {},
+    ): ScreenResult = withContext(Dispatchers.IO) {
+        val regions = REGIONS.filter { it.code in settings.regions }
+        if (regions.isEmpty()) throw IllegalArgumentException("Valitse vähintään yksi maa.")
+        val gate = Semaphore(4)
+        val failed = mutableListOf<String>()
+
+        // 1) Kattava seulonta
+        val doneRegions = AtomicInteger(0)
+        val scannedCount = AtomicInteger(0)
+        onProgress(Progress("Seulotaan pörssejä", 0, regions.size))
+        val rows = coroutineScope {
+            regions.map { region ->
+                async {
+                    gate.withPermit {
+                        val fx = yahoo.fxRate("USD", region.currency)
+                        if (fx == null) { synchronized(failed) { failed += region.name }; return@withPermit emptyList() }
+                        // Alayksikkömaassa (Lontoo) Yahoon markkina-arvo voi olla puntina tai penneinä:
+                        // alaraja puntina ja yläraja penneinä = väljä haku, tarkka rajaus alla (capUsd).
+                        val minLocal = settings.minCapUsd * fx
+                        val maxLocal = settings.maxCapUsd?.let { it * fx * (if (region.minorUnits) 100 else 1) }
+                        val out = mutableListOf<YahooClient.ScreenRow>()
+                        var offset = 0
+                        var pages = 0
+                        while (pages < MAX_PAGES_PER_REGION && isActive) {
+                            val page = yahoo.screenPage(region.code, region.exchanges, minLocal, maxLocal, offset)
+                            if (page == null) { if (out.isEmpty()) synchronized(failed) { failed += region.name }; break }
+                            out += page.second
+                            scannedCount.addAndGet(page.second.size)
+                            pages++; offset += 250
+                            if (page.second.size < 250 || offset >= page.first) break
+                        }
+                        onProgress(Progress("Seulotaan pörssejä · ${scannedCount.get()} yhtiötä", doneRegions.incrementAndGet(), regions.size))
+                        out
                     }
                 }
             }.awaitAll().flatten()
         }.distinctBy { it.symbol }
+            // Tarkka markkina-arvorajaus itse laskettuna (kurssi × osakemäärä, muunnettuna USD:ksi)
+            .filter { r -> capUsd(r)?.let { c -> c >= settings.minCapUsd && (settings.maxCapUsd == null || c <= settings.maxCapUsd) } ?: true }
         if (rows.isEmpty()) throw IllegalStateException("Seulonta ei palauttanut yhtiöitä (Yahoo ei vastannut).")
 
-        // Kaikki esikarsinnan läpäisevät analysoidaan täysin (enintään MAX_FULL), parhaasta pikapisteestä alkaen.
-        // Pikapiste ei sisällä analyytikoiden tavoitehintaa, joten sillä EI karsita (esim. Nvidia).
-        val shortlist = rows.filter { preFilter(it) }
-            .mapNotNull { r -> quickScore(r, fairPe)?.let { r to it } }
-            .sortedByDescending { it.second }
-            .take(MAX_FULL)
-            .map { it.first }
+        // 2) Seuranta: Yahoo-analyytikot tai Inderes (pohjoismaat)
+        val inderesMap = if (settings.includeInderes && regions.any { it.nordic }) inderesSymbols(onProgress) else emptyMap()
+        val covered = rows.filter { it.analystRating != null || (isNordic(it.symbol) && it.symbol.uppercase() in inderesMap) }
 
-        var analysed = 0
-        onProgress(Progress("Analysoidaan ${shortlist.size} parasta ehdokasta", 0, shortlist.size))
+        // 3) Esikarsinta (vain varmat poissulkuehdot) ja analyysijärjestys pikapisteen mukaan
+        val toAnalyze = covered
+            .filter { preFilter(it, inderesCovered = it.symbol.uppercase() in inderesMap) }
+            .sortedByDescending { quickScore(it, fairPe) ?: -1.0 }
+
+        // 4) Täysi analyysi kaikille – keskeytetään vain, jos Yahoo rajoittaa pyyntöjä
+        val norm = CurrencyNormalizer(yahoo::fxRate)
+        val analyzedCount = AtomicInteger(0)
+        val agate = Semaphore(8)
+        onProgress(Progress("Analysoidaan seurannassa olevat", 0, toAnalyze.size))
         val analyses = coroutineScope {
-            shortlist.map { row ->
+            toAnalyze.map { row ->
                 async {
-                    gate.withPermit {
-                        val h = Holding(id = "scr-" + row.symbol, name = CompanyResolver.cleanName(row.name), symbol = row.symbol, note = row.exchange)
-                        val f = runCatching { yahoo.fundamentals(row.symbol) }
-                        val est = if (isNordic(row.symbol)) {
-                            runCatching {
-                                inderes.searchDirectory(h.name).firstOrNull {
-                                    InderesClient.yahooSymbol(it.symbol, it.region).equals(row.symbol, ignoreCase = true)
-                                }?.let { inderes.estimate(it.slug) }
-                            }.getOrNull()
-                        } else null
-                        val norm = CurrencyNormalizer(yahoo::fxRate)
-                        val fn = f.getOrNull()?.let { norm.fundamentals(it) }
+                    agate.withPermit {
+                        if (yahoo.rateLimited || !isActive) return@withPermit null
+                        val h = Holding(id = "scr-" + row.symbol, name = CompanyResolver.cleanName(row.name), symbol = row.symbol,
+                            note = row.exchange, inderesSlug = "")
+                        val f = fundCache.fresh(row.symbol)?.value
+                            ?: runCatching { yahoo.fundamentals(row.symbol) }.getOrNull()
+                                .also { if (!yahoo.rateLimited) fundCache[row.symbol] = Cached(it, System.currentTimeMillis()) }
+                        val slug = inderesMap[row.symbol.uppercase()]
+                        val est = slug?.let { s ->
+                            estCache.fresh(s)?.value ?: runCatching { inderes.estimate(s) }.getOrNull()
+                                .also { estCache[s] = Cached(it, System.currentTimeMillis()) }
+                        }
+                        val fn = f?.let { norm.fundamentals(it) }
                         val estN = est?.let { e -> fn?.currency?.let { norm.estimate(e, it) } ?: e }
-                        val a = ReturnModel.analyze(h.copy(inderesSlug = ""), fn, fairPe, f.exceptionOrNull()?.message, listOfNotNull(estN))
-                        synchronized(this@WorldScreener) { analysed++ }
-                        onProgress(Progress("Analysoidaan ${shortlist.size} parasta ehdokasta", analysed, shortlist.size))
+                        val a = ReturnModel.analyze(h, fn, fairPe, null, listOfNotNull(estN))
+                        onProgress(Progress("Analysoidaan seurannassa olevat", analyzedCount.incrementAndGet(), toAnalyze.size))
                         a
                     }
                 }
-            }.awaitAll()
+            }.awaitAll().filterNotNull()
         }
-        ReturnModel.sort(analyses.filter { eligible(it) })
-            .distinctBy { InderesClient.matchKey(it.holding.name) } // sama yhtiö useassa pörssissä
-            .take(count)
+
+        // 5) Kelpoisuus ja järjestys; sama yhtiö useassa pörssissä näytetään kerran
+        val ok = analyses.filter { eligible(it, settings.minAnalysts) }
+        val best = ReturnModel.sort(ok)
+            .distinctBy { InderesClient.matchKey(it.holding.name) }
+            .take(settings.count)
+        // Seurannassa = Yahoo-analyytikkoarvio TAI Inderes-ennusteet löytyivät (hakemistossa on myös seuraamattomia)
+        val coveredCount = rows.count { it.analystRating != null } +
+            analyses.count { a -> a.estimates.isNotEmpty() && rows.firstOrNull { it.symbol == a.holding.symbol }?.analystRating == null }
+        ScreenResult(best, rows.size, coveredCount, toAnalyze.size, analyses.size, ok.size, yahoo.rateLimited, failed.toList())
     }
 
-    /**
-     * Parhaiden listalle kelpaa vain luotettava ja riskitön tulos:
-     *  - EI YHTÄÄN riskivaroitusta
-     *  - riskiarvioon tarvittavat tiedot saatavilla (vapaa kassavirta; muilta kuin rahoitusyhtiöiltä
-     *    myös velka), ettei puuttuva data näytä riskittömältä
-     *  - vähintään 3 analyytikkoa (Yahoo) tai Inderes-ennusteet
-     *  - ennuste-P/E vähintään 4 eikä alle puolet toteutuneesta P/E:stä
-     *    (suojaa ADR-listausten valuuttavirheiltä, joissa kurssi ja tulos ovat eri valuutoissa)
-     */
-    fun eligible(a: Analysis): Boolean {
-        if (a.expected.total == null || a.risks.isNotEmpty()) return false
-        val f = a.fundamentals ?: return false
-        val financial = f.sector?.contains("Financial", ignoreCase = true) == true
-        if (!financial && (f.freeCashflow == null || (f.debtToEquity == null && f.totalDebt == null))) return false
-        val pe = a.expected.forwardPe ?: return false
-        if (pe < 4) return false
-        f.trailingPe?.let { if (it > 0 && pe < it * 0.5) return false }
-        return a.estimates.isNotEmpty() || (f.analystCount ?: 0) >= 3
-    }
-
-    private fun isNordic(symbol: String) = symbol.substringAfterLast('.', "").uppercase() in setOf("HE", "ST", "OL", "CO")
+    /** Vanha rajapinta (oletusasetukset, palauttaa vain parhaat). */
+    suspend fun findBest(
+        count: Int = 4,
+        fairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
+        onProgress: (Progress) -> Unit = {},
+    ): List<Analysis> = search(ScreenSettings(count = count), fairPe, onProgress).best
 }

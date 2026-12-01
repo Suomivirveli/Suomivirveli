@@ -64,6 +64,35 @@ class AppScreenshotTest {
         check(rule.onAllNodesWithText("Valmet").fetchSemanticsNodes().isNotEmpty()) { "Valmet ei palannut" }
     }
 
+    @Test fun screenSettingsSmallCaps() {
+        val dir = System.getProperty("screenshotDir") ?: return
+        if (System.getProperty("screenshot") != "true") return
+        rule.acceptDisclaimer()
+        rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Tankkauspisteet", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Hakuasetukset ▾").performClick()
+        rule.onNodeWithText("Tyhjennä").performClick()
+        rule.onNodeWithText("Suomi").performClick()
+        rule.onNodeWithText("Pienet+keski 50 M–10 mrd$").performClick()
+        rule.onNodeWithText("vähintään 1").performClick()
+        rule.waitForIdle()
+        fun shot(name: String, h: Int) {
+            lateinit var bmp: Bitmap
+            rule.runOnUiThread {
+                val v = rule.activity.window.decorView
+                bmp = Bitmap.createBitmap(v.width, minOf(v.height, h), Bitmap.Config.ARGB_8888)
+                v.draw(android.graphics.Canvas(bmp))
+            }
+            File(dir).mkdirs()
+            File(dir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        shot("settings.png", 3600)
+        rule.onNodeWithText("Hakuasetukset ▴").performClick()
+        rule.onNodeWithText("Etsi 4 parasta").performClick()
+        rule.waitUntil(timeoutMillis = 400_000) { rule.onAllNodesWithText("Hae uudelleen").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        shot("smallcaps.png", 2400)
+    }
+
     @Test fun worldScreener() {
         val dir = System.getProperty("screenshotDir") ?: return
         if (System.getProperty("screenshot") != "true") return

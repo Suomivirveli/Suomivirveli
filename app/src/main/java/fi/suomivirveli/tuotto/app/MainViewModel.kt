@@ -14,6 +14,8 @@ import fi.suomivirveli.tuotto.HoldingsCodec
 import fi.suomivirveli.tuotto.PortfolioService
 import fi.suomivirveli.tuotto.ReturnModel
 import fi.suomivirveli.tuotto.VixInfo
+import fi.suomivirveli.tuotto.ScreenResult
+import fi.suomivirveli.tuotto.ScreenSettings
 import fi.suomivirveli.tuotto.WorldScreener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,9 +61,12 @@ data class ScreenState(
     val results: List<Analysis> = emptyList(),
     val error: String? = null,
     val finishedAt: String? = null,
+    val settings: ScreenSettings = ScreenSettings(),
+    val result: ScreenResult? = null,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("tuotto", Context.MODE_PRIVATE)
     private val resolver = CompanyResolver()
     private val _search = MutableStateFlow(SearchState())
     val search: StateFlow<SearchState> = _search.asStateFlow()
@@ -94,25 +99,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Maailman parhaat
     private val screener = WorldScreener()
-    private val _screen = MutableStateFlow(ScreenState())
+    private val _screen = MutableStateFlow(ScreenState(settings = loadScreenSettings()))
     val screen: StateFlow<ScreenState> = _screen.asStateFlow()
     private var screenJob: Job? = null
 
     fun runScreener() {
         screenJob?.cancel()
-        _screen.value = ScreenState(running = true, step = "Aloitetaan…")
+        _screen.update { it.copy(running = true, step = "Aloitetaan…", done = 0, total = 0, error = null, results = emptyList(), result = null) } // asetukset säilyvät
         screenJob = viewModelScope.launch {
             val r = runCatching {
-                screener.findBest(4, _state.value.defaultFairPe) { p ->
+                screener.search(_screen.value.settings, _state.value.defaultFairPe) { p ->
                     _screen.update { it.copy(step = p.step, done = p.done, total = p.total) }
                 }
             }
             _screen.update {
-                it.copy(running = false, results = r.getOrDefault(emptyList()),
+                it.copy(running = false, results = r.getOrNull()?.best ?: emptyList(), result = r.getOrNull(),
                     error = r.exceptionOrNull()?.let { e -> e.message ?: "Haku epäonnistui" },
                     finishedAt = SimpleDateFormat("d.M.yyyy HH:mm", Locale("fi", "FI")).format(Date()))
             }
         }
+    }
+
+    fun updateScreenSettings(s: ScreenSettings) {
+        _screen.update { it.copy(settings = s) }
+        prefs.edit()
+            .putFloat("scr_min", s.minCapUsd.toFloat())
+            .putFloat("scr_max", (s.maxCapUsd ?: -1.0).toFloat())
+            .putString("scr_regions", s.regions.joinToString(","))
+            .putInt("scr_analysts", s.minAnalysts)
+            .putBoolean("scr_inderes", s.includeInderes)
+            .putInt("scr_count", s.count)
+            .apply()
+    }
+
+    private fun loadScreenSettings(): ScreenSettings {
+        val d = ScreenSettings()
+        if (!prefs.contains("scr_min")) return d
+        return ScreenSettings(
+            minCapUsd = prefs.getFloat("scr_min", d.minCapUsd.toFloat()).toDouble(),
+            maxCapUsd = prefs.getFloat("scr_max", -1f).toDouble().takeIf { it > 0 },
+            regions = prefs.getString("scr_regions", null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: d.regions,
+            minAnalysts = prefs.getInt("scr_analysts", d.minAnalysts),
+            includeInderes = prefs.getBoolean("scr_inderes", d.includeInderes),
+            count = prefs.getInt("scr_count", d.count),
+        )
     }
 
     fun cancelScreener() { screenJob?.cancel(); _screen.update { it.copy(running = false) } }
@@ -125,7 +155,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearSearch() { searchJob?.cancel(); _search.value = SearchState() }
 
-    private val prefs = app.getSharedPreferences("tuotto", Context.MODE_PRIVATE)
     private val service = PortfolioService()
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
