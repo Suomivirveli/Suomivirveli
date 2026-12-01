@@ -93,6 +93,35 @@ class AppScreenshotTest {
         shot("smallcaps.png", 2400)
     }
 
+    @Test fun sortModes() {
+        val dir = System.getProperty("screenshotDir") ?: return
+        if (System.getProperty("screenshot") != "true") return
+        rule.acceptDisclaimer()
+        rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("odotus / vuosi").fetchSemanticsNodes().size >= 3 }
+        rule.onNodeWithText("Matalin P/E").performClick()
+        rule.waitForIdle()
+        // P/E-selitteet nousevassa järjestyksessä
+        val pes = rule.onAllNodesWithText("▲ P/E", substring = true, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { n ->
+            n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }
+                ?.map { it.text }?.firstOrNull { it.startsWith("▲ P/E") }
+                ?.removePrefix("▲ P/E ")?.replace(',', '.')?.toDoubleOrNull()
+        }
+        println("SORTED PE: $pes")
+        check(pes.size >= 3 && pes == pes.sorted()) { "P/E ei nousevassa järjestyksessä: $pes" }
+        rule.onNodeWithText("Yhdistelmä (kaikki 4)").performClick()
+        rule.waitForIdle()
+        check(rule.onAllNodesWithText("Yhdistelmäsija", substring = true).fetchSemanticsNodes().isNotEmpty())
+        check(rule.onAllNodesWithText("odotus / vuosi").fetchSemanticsNodes().isNotEmpty()) // tuotto-odotus näkyy yhä
+        lateinit var bmp: Bitmap
+        rule.runOnUiThread {
+            val v = rule.activity.window.decorView
+            bmp = Bitmap.createBitmap(v.width, minOf(v.height, 4200), Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+        }
+        File(dir).mkdirs()
+        File(dir, "sorted.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun worldScreener() {
         val dir = System.getProperty("screenshotDir") ?: return
         if (System.getProperty("screenshot") != "true") return

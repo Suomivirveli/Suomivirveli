@@ -59,6 +59,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fi.suomivirveli.tuotto.Analysis
 import fi.suomivirveli.tuotto.AnalystEstimate
 import fi.suomivirveli.tuotto.KeyFigures
+import fi.suomivirveli.tuotto.Ranking
+import fi.suomivirveli.tuotto.SortMode
 import fi.suomivirveli.tuotto.Holding
 import fi.suomivirveli.tuotto.ReturnModel
 import fi.suomivirveli.tuotto.Severity
@@ -153,7 +155,7 @@ fun MainScreen(vm: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Yhtiöt – paras tuotto-odotus ensin",
+                            if (state.sortMode == SortMode.EXPECTED) "Yhtiöt – paras tuotto-odotus ensin" else "Yhtiöt – ${state.sortMode.label.lowercase()}",
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -172,17 +174,19 @@ fun MainScreen(vm: MainViewModel) {
                 if (!state.showWarned && warnedCount > 0) {
                     item {
                         Text(
-                            "$warnedCount riskivaroituksellista yhtiötä piilotettu. Sijoitusnumerot ovat koko salkun järjestyksestä.",
+                            "$warnedCount riskivaroituksellista yhtiötä piilotettu. Sijat ovat koko salkun järjestyksestä.",
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp),
                         )
                     }
                 }
-                // Sijoitusnumero lasketaan koko listasta, jotta se ei muutu piilotettaessa
-                val ranked = state.analyses.mapIndexed { i, a -> i + 1 to a }
-                    .filter { (_, a) -> state.showWarned || a.risks.isEmpty() }
-                items(ranked, key = { it.second.holding.id }) { (rank, a) ->
-                    AnalysisCard(rank = rank, a = a, onClick = { detail = a; detailFromScreen = false })
+                item { SortChips(state.sortMode) { vm.setSortMode(it) } }
+                // Sija lasketaan koko listasta valitulla järjestyksellä, jotta se ei muutu piilotettaessa
+                val ranked = Ranking.sort(state.analyses, state.sortMode)
+                    .filter { state.showWarned || it.analysis.risks.isEmpty() }
+                items(ranked, key = { it.analysis.holding.id }) { r ->
+                    AnalysisCard(rank = r.rank, a = r.analysis, note = Ranking.note(r, state.sortMode),
+                        onClick = { detail = r.analysis; detailFromScreen = false })
                 }
                 items(pending, key = { "p-" + it.id }) { h ->
                     Card(Modifier.fillMaxWidth().clickable { editing = h }) {
@@ -237,7 +241,7 @@ fun returnColor(v: Double?): Color = when {
 }
 
 @Composable
-fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit) {
+fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = null) {
     val e = a.expected
     val f = a.fundamentals
     Card(
@@ -256,6 +260,7 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit) {
                     val px = a.quotePrice?.let { "${ReturnModel.fmt2(it)} ${a.quoteCurrency ?: ""}" }
                         ?: f?.price?.let { "${ReturnModel.fmt2(it)} ${f?.currency ?: ""}" } ?: "–"
                     Text("${a.holding.symbol} · $px", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (note != null) Text("▲ $note", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
@@ -324,6 +329,20 @@ fun EstimateRow(est: AnalystEstimate) {
     ) {
         Text(est.source, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = recColor, modifier = Modifier.width(60.dp))
         Text(parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Järjestysvalinta. Tuotto-odotus näkyy korteissa aina. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun SortChips(mode: SortMode, onChange: (SortMode) -> Unit) {
+    Column(Modifier.padding(start = 4.dp)) {
+        Text("Järjestä:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SortMode.entries.forEach { m ->
+                FilterChip(selected = m == mode, onClick = { onChange(m) }, label = { Text(m.label, fontSize = 12.sp) })
+            }
+        }
     }
 }
 

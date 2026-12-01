@@ -42,6 +42,8 @@ data class UiState(
     val showWarned: Boolean = true,
     /** Onko käyttäjä hyväksynyt nykyisen vastuuvapauslausekkeen. */
     val disclaimerAccepted: Boolean = false,
+    /** Oman listan järjestys. */
+    val sortMode: fi.suomivirveli.tuotto.SortMode = fi.suomivirveli.tuotto.SortMode.EXPECTED,
 )
 
 data class SearchState(
@@ -129,6 +131,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putInt("scr_analysts", s.minAnalysts)
             .putBoolean("scr_inderes", s.includeInderes)
             .putInt("scr_count", s.count)
+            .putString("scr_sort", s.sortMode.name)
             .apply()
     }
 
@@ -142,6 +145,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             minAnalysts = prefs.getInt("scr_analysts", d.minAnalysts),
             includeInderes = prefs.getBoolean("scr_inderes", d.includeInderes),
             count = prefs.getInt("scr_count", d.count),
+            sortMode = runCatching { fi.suomivirveli.tuotto.SortMode.valueOf(prefs.getString("scr_sort", "EXPECTED")!!) }.getOrDefault(d.sortMode),
         )
     }
 
@@ -171,7 +175,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?: DefaultPortfolio.holdings
         val fairPe = prefs.getFloat(KEY_FAIR_PE, ReturnModel.DEFAULT_FAIR_PE.toFloat()).toDouble()
         _state.update { it.copy(holdings = holdings, defaultFairPe = fairPe, showWarned = prefs.getBoolean(KEY_SHOW_WARNED, true),
-            disclaimerAccepted = prefs.getInt(KEY_DISCLAIMER, 0) >= Disclaimer.VERSION) }
+            disclaimerAccepted = prefs.getInt(KEY_DISCLAIMER, 0) >= Disclaimer.VERSION,
+            sortMode = runCatching { fi.suomivirveli.tuotto.SortMode.valueOf(prefs.getString(KEY_SORT, "EXPECTED")!!) }
+                .getOrDefault(fi.suomivirveli.tuotto.SortMode.EXPECTED)) }
         refresh()
     }
 
@@ -209,6 +215,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { s -> s.copy(analyses = s.analyses.filterNot { it.holding.id == id }) }
     }
 
+    fun setSortMode(m: fi.suomivirveli.tuotto.SortMode) {
+        prefs.edit().putString(KEY_SORT, m.name).apply()
+        _state.update { it.copy(sortMode = m) }
+    }
+
     fun acceptDisclaimer() {
         prefs.edit().putInt(KEY_DISCLAIMER, Disclaimer.VERSION).apply()
         _state.update { it.copy(disclaimerAccepted = true) }
@@ -240,5 +251,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_FAIR_PE = "fair_pe"
         private const val KEY_SHOW_WARNED = "show_warned"
         private const val KEY_DISCLAIMER = "disclaimer_accepted_version"
+        private const val KEY_SORT = "sort_mode"
     }
 }

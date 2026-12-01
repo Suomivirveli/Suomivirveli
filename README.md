@@ -69,6 +69,14 @@ Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa:
 | Liikevaihto + kasvu | Inderesin ennustevuosi → Yahoo 12 kk (raportointivaluutassa) |
 | EBIT-% | Inderesin oikaistu EBIT / liikevaihto → Yahoo liikevoittomarginaali |
 
+## Järjestys
+Listan otsikon alla *Järjestä:* **Tuotto-odotus** (oletus), **Korkein osinkotuotto**, **Korkein ROE**,
+**Matalin P/E**, **Matalin P/B** tai **Yhdistelmä (kaikki 4)**. Tuotto-odotus näkyy korteissa aina; kortissa
+näkyy myös järjestyksen peruste (▲). Yhdistelmä: yhtiö saa sijan jokaisessa neljässä luvussa ja järjestys on
+sijojen keskiarvo (puuttuva tai negatiivinen luku = huonoin sija; tasapelissä tuotto-odotus ratkaisee).
+Maailmanhaussa sama valinta on hakuasetuksissa ja se myös valitsee, mitkä yhtiöt näytetään
+(esim. maailman korkeimmat osinkotuotot ilman riskivaroituksia). Valinnat tallentuvat.
+
 ## VIX-hälytys (HUUTAVA OSTA)
 VIX-kortin kytkimillä: **VIX ≥ 50 – HUUTAVA OSTA** (oletuksena päällä) ja **VIX ≥ 30 – OSTA** (valinnainen).
 Taustatarkistus tunnin välein (WorkManager) myös sovelluksen ollessa kiinni; ilmoitus, kun taso nousee,

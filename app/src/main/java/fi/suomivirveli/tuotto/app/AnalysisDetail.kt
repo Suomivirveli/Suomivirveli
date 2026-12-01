@@ -155,6 +155,13 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
             Text("Myös Inderesin seuraamat pohjoismaiset (ilman Yahoo-analyytikoita)", fontSize = 12.sp)
         }
 
+        Text("Järjestys (valitsee myös, mitkä yhtiöt näytetään)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            fi.suomivirveli.tuotto.SortMode.entries.forEach { m ->
+                FilterChip(selected = st.sortMode == m, onClick = { onChange(st.copy(sortMode = m)) }, label = { Text(m.label, fontSize = 12.sp) })
+            }
+        }
+
         Text("Näytettävien määrä", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(4, 10, 20).forEach { n ->
@@ -202,7 +209,8 @@ fun WorldScreenCard(
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
             val size = capText(st.minCapUsd) + (st.maxCapUsd?.let { " – " + capText(it) } ?: "+")
             Text("Haku: $size · ${st.regions.size} maata · ≥${st.minAnalysts} analyytikkoa" +
-                (if (st.includeInderes) " tai Inderes" else "") + " · ${st.count} parasta. " +
+                (if (st.includeInderes) " tai Inderes" else "") + " · ${st.count} parasta" +
+                (if (st.sortMode != fi.suomivirveli.tuotto.SortMode.EXPECTED) " (${st.sortMode.label.lowercase()})" else "") + ". " +
                 "Kaikki rajat täyttävät seurannassa olevat analysoidaan täydellä mallilla; listalle vain yhtiöt ilman riskivaroituksia.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { showSettings = !showSettings }, enabled = !s.running) {
@@ -224,7 +232,10 @@ fun WorldScreenCard(
                 }
                 else -> {
                     s.error?.let { Text(it, color = Negative, fontSize = 13.sp) }
-                    s.results.forEachIndexed { i, a ->
+                    val rankedList = s.result?.ranked?.takeIf { it.isNotEmpty() } ?: s.results.mapIndexed { i, a -> fi.suomivirveli.tuotto.Ranked(i + 1, a) }
+                    rankedList.forEach { r ->
+                        val i = r.rank - 1
+                        val a = r.analysis
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -245,6 +256,9 @@ fun WorldScreenCard(
                                     k.peg?.let { "PEG ${ReturnModel.fmt2(it)}" },
                                     k.ebitMargin?.let { "EBIT ${ReturnModel.fmt1(it * 100)} %" },
                                 ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                fi.suomivirveli.tuotto.Ranking.note(r, st.sortMode)?.let {
+                                    Text("▲ $it", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                             Text(a.expected.total?.let { ReturnModel.pct(it) } ?: "–", color = returnColor(a.expected.total), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(6.dp))

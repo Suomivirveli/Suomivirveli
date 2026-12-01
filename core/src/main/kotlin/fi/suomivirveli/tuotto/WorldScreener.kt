@@ -35,11 +35,15 @@ data class ScreenSettings(
     val includeInderes: Boolean = true,
     /** Montako parasta näytetään. */
     val count: Int = 4,
+    /** Millä perusteella parhaat valitaan ja järjestetään (tuotto-odotus näkyy aina). */
+    val sortMode: SortMode = SortMode.EXPECTED,
 )
 
 /** Haun tulos ja kattavuus. */
 data class ScreenResult(
     val best: List<Analysis>,
+    /** Parhaat järjestettynä valitulla perusteella (sija, yhdistelmän keskisija). */
+    val ranked: List<Ranked> = emptyList(),
     /** Seulonnan läpi käydyt yhtiöt (kaikki valituilla rajoilla). */
     val scanned: Int,
     /** Analyytikko- tai Inderes-seurannassa olevat. */
@@ -298,13 +302,16 @@ class WorldScreener(
 
         // 5) Kelpoisuus ja järjestys; sama yhtiö useassa pörssissä näytetään kerran
         val ok = analyses.filter { eligible(it, settings.minAnalysts) }
-        val best = ReturnModel.sort(ok)
-            .distinctBy { InderesClient.matchKey(it.holding.name) }
+        // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
+        val ranked = Ranking.sort(ok, settings.sortMode)
+            .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
             .take(settings.count)
+            .mapIndexed { i, r -> r.copy(rank = i + 1) }
+        val best = ranked.map { it.analysis }
         // Seurannassa = Yahoo-analyytikkoarvio TAI Inderes-ennusteet löytyivät (hakemistossa on myös seuraamattomia)
         val coveredCount = rows.count { it.analystRating != null } +
             analyses.count { a -> a.estimates.isNotEmpty() && rows.firstOrNull { it.symbol == a.holding.symbol }?.analystRating == null }
-        ScreenResult(best, rows.size, coveredCount, toAnalyze.size, analyses.size, ok.size, yahoo.rateLimited, failed.toList())
+        ScreenResult(best, ranked, rows.size, coveredCount, toAnalyze.size, analyses.size, ok.size, yahoo.rateLimited, failed.toList())
     }
 
     /** Vanha rajapinta (oletusasetukset, palauttaa vain parhaat). */
