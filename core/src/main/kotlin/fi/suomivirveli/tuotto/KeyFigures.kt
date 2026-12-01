@@ -30,7 +30,12 @@ data class KeyFigures(
     val ebit: Double? = null,
     /** EBIT-% (desimaali). */
     val ebitMargin: Double? = null,
+    /** 12 kk ennustettu osinko per osake, samassa valuutassa kuin EPS ([epsCurrency]). */
+    val dps: Double? = null,
 ) {
+    /** Jako-osuus = osinko / EPS (12 kk ennusteet). */
+    val payout: Double? get() = if (dps != null && eps != null && eps > 0) dps / eps else null
+
     companion object {
         fun of(a: Analysis, today: LocalDate = LocalDate.now()): KeyFigures {
             val f = a.fundamentals
@@ -61,9 +66,13 @@ data class KeyFigures(
             val ebit = year?.let { rev.ebit[it] }
             val ebitMargin = if (ebit != null && revenue != null && revenue > 0) ebit / revenue else f?.operatingMargins
 
+            // Osinko/osake: sama 12 kk ennuste kuin osinkotuotossa (Inderes/OP), varalla tuotto × kurssi
+            // -> aina kurssin valuutassa, joten suoraan verrattavissa EPS:ään
+            val dps = cons?.ntmDps ?: a.expected.dividendPart?.takeIf { it > 0 && price != null }?.let { it * price!! }
+
             return KeyFigures(a.expected.dividendPart, pb, roe, est?.roe != null, pe,
                 eps, f?.currency ?: a.estimates.firstOrNull()?.currency, peg,
-                revenue, year, revCur, revGrowth, ebit, ebitMargin)
+                revenue, year, revCur, revGrowth, ebit, ebitMargin, dps)
         }
 
         /** Iso luku luettavaksi: 13,6 mrd EUR / 726 milj. EUR. */

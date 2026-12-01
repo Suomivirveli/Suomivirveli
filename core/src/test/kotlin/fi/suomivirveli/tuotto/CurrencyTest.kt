@@ -139,3 +139,24 @@ class GrowthFiguresTest {
         assertEquals(9.0 / 72.0, k.peg!!, 1e-6)
     }
 }
+
+class DividendPerShareTest {
+    @Test fun dpsFromInderesAndPayout() {
+        val today = java.time.LocalDate.of(2026, 12, 1)
+        val est = AnalystEstimate("Inderes", 17.0, "Lisää", mapOf(2026 to 1.43, 2027 to 1.53), mapOf(2026 to 0.97, 2027 to 1.04), null)
+        val a = ReturnModel.analyze(Holding("n", "Nordea", "NDA-FI.HE"), Fundamentals("NDA-FI.HE", price = 16.29, currency = "EUR"),
+            estimates = listOf(est), today = today)
+        val k = KeyFigures.of(a, today)
+        assertTrue(k.dps!! in 1.03..1.04, "dps=${k.dps}")
+        assertEquals(k.dps!! / k.eps!!, k.payout!!, 1e-12)
+        assertTrue(k.payout!! in 0.67..0.69)
+        assertEquals(k.dps!! / 16.29, k.dividendYield!!, 1e-9)   // % ja €/osake ovat johdonmukaiset
+    }
+
+    @Test fun dpsFallbackFromYield() {
+        val f = Fundamentals("X", price = 20.0, currency = "USD", forwardPe = 10.0, forwardEps = 2.0, dividendYield = 0.05, growthNextYear = 0.03)
+        val k = KeyFigures.of(ReturnModel.analyze(Holding("x", "X", "X"), f))
+        assertEquals(1.0, k.dps!!, 1e-9)
+        assertEquals(0.5, k.payout!!, 1e-9)
+    }
+}

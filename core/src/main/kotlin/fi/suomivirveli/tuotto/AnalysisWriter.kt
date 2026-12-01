@@ -63,6 +63,11 @@ object AnalysisWriter {
                 append("EBIT-% ${ReturnModel.fmt1(m * 100)} %" + (k.ebit?.let { " (EBIT ${KeyFigures.money(it, k.revenueCurrency)})" } ?: "") + ". ")
             }
             k.eps?.let { append("EPS 12 kk ${fmt2(it)} ${k.epsCurrency ?: ""}".trimEnd() + ". ") }
+            k.dps?.let { d ->
+                append("Osinko 12 kk ${fmt2(d)} ${k.epsCurrency ?: ""}".trimEnd() + "/osake" +
+                    (k.dividendYield?.let { " (${ReturnModel.fmt1(it * 100)} %)" } ?: "") +
+                    (k.payout?.let { ", jako-osuus ${ReturnModel.pct0(it)} EPS:stä" + if (it > 1) " – osinko ylittää tuloksen" else "" } ?: "") + ". ")
+            }
             k.peg?.let { append("PEG ${fmt2(it)}" + when { it < 1 -> " (kasvuun nähden edullinen)"; it > 2 -> " (kasvuun nähden kallis)"; else -> "" } + ". ") }
             f?.profitMargins?.let { append("Nettomarginaali ${pct(it)}.") }
         }.trim()

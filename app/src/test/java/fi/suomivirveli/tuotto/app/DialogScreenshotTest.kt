@@ -21,7 +21,7 @@ import java.io.File
 /** Ruutukaappaukset dialogeista (ajetaan vain -Pscreenshot=true). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w400dp-h900dp-night-xhdpi")
+@Config(sdk = [34], qualifiers = "w400dp-h2400dp-night-xhdpi")
 class DialogScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
@@ -60,7 +60,15 @@ class DialogScreenshotTest {
     @Test fun detailDialog() {
         if (!enabled()) return
         rule.acceptDisclaimer()
-        rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("odotus / vuosi").fetchSemanticsNodes().isNotEmpty() }
+        try {
+            rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("odotus / vuosi").fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            val texts = rule.onAllNodes(androidx.compose.ui.test.hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .mapNotNull { it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString { t -> t.text } }
+            println("DEBUG TEXTS: " + texts.take(60))
+            saveTopWindow("debug", waitIdle = false)
+            throw e
+        }
         rule.onAllNodesWithText("odotus / vuosi").onFirst().performClick()
         rule.waitUntil(timeoutMillis = 10_000) { rule.onAllNodesWithText("Yhteenveto").fetchSemanticsNodes().isNotEmpty() }
         saveTopWindow("detail")

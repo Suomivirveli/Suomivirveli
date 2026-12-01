@@ -356,13 +356,15 @@ fun KeyFiguresRow(k: KeyFigures) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(Modifier.fillMaxWidth()) {
-            KeyFigure("Osinkotuotto", k.dividendYield?.let { ReturnModel.fmt1(it * 100) + " %" })
+            KeyFigure("Osinko 12 kk", k.dividendYield?.let { ReturnModel.fmt1(it * 100) + " %" },
+                k.dps?.let { ReturnModel.fmt2(it) + " " + (k.epsCurrency ?: "") })
             KeyFigure("P/B", k.priceToBook?.let { ReturnModel.fmt2(it) })
             KeyFigure(if (k.roeForward) "ROE (enn.)" else "ROE", k.roe?.let { ReturnModel.pct0(it) })
             KeyFigure("P/E 12 kk", k.forwardPe?.let { ReturnModel.fmt1(it) })
         }
         Row(Modifier.fillMaxWidth()) {
-            KeyFigure("EPS 12 kk", k.eps?.let { ReturnModel.fmt2(it) }, k.eps?.let { k.epsCurrency })
+            KeyFigure("EPS 12 kk", k.eps?.let { ReturnModel.fmt2(it) + " " + (k.epsCurrency ?: "") },
+                k.payout?.let { "jako " + ReturnModel.pct0(it) })
             KeyFigure("PEG", k.peg?.let { ReturnModel.fmt2(it) })
             KeyFigure(
                 "Liikevaihto" + (k.revenueYear?.let { " ${it % 100}e" } ?: ""),

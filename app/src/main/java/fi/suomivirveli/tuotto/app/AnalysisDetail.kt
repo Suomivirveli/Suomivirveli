@@ -249,7 +249,8 @@ fun WorldScreenCard(
                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val k = fi.suomivirveli.tuotto.KeyFigures.of(a)
                                 Text(listOfNotNull(
-                                    k.dividendYield?.let { "osinko ${ReturnModel.fmt1(it * 100)} %" },
+                                    k.dividendYield?.let { "osinko ${ReturnModel.fmt1(it * 100)} %" + (k.dps?.let { d -> " / ${ReturnModel.fmt2(d)}" } ?: "") },
+                                    k.eps?.let { "EPS ${ReturnModel.fmt2(it)}" },
                                     k.priceToBook?.let { "P/B ${ReturnModel.fmt2(it)}" },
                                     k.roe?.let { "ROE ${ReturnModel.pct0(it)}" },
                                     k.forwardPe?.let { "P/E ${ReturnModel.fmt1(it)}" },
