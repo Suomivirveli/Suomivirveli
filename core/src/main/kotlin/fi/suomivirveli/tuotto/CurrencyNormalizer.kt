@@ -29,16 +29,30 @@ class CurrencyNormalizer(private val rate: (String, String) -> Double?) {
     }
 
     /**
-     * P/B lasketaan itse: kurssi / (oma pääoma per osake muunnettuna kurssin valuuttaan).
-     * Yahoon valmis priceToBook on väärä, kun valuutat eroavat (Telia Helsinki 0,34 vs oikea 3,6).
+     * P/B lasketaan itse ja tarkistetaan.
+     *
+     * Yahoon "oma pääoma per osake" on epäjohdonmukaisessa valuutassa: joskus tilinpäätösvaluutassa
+     * (Telia Helsinki: SEK, Shell Lontoo: USD), joskus jo kurssin valuutassa (Oslon USD-raportoijat
+     * Höegh Autoliners, Equinor, Frontline: NOK). Siksi lasketaan molemmat vaihtoehdot ja valitaan se,
+     * joka on lähempänä identiteettiä P/B ≈ toteutunut P/E × ROE. Jos tarkistus ei ole mahdollinen
+     * eikä valuutta ole yksiselitteinen, P/B jätetään tyhjäksi (ei arvata).
      */
     private fun withPriceToBook(f: Fundamentals): Fundamentals {
         val price = f.price ?: return f
         val bv = f.bookValuePerShare?.takeIf { it > 0 } ?: return f.copy(priceToBook = null)
         val cur = f.currency ?: return f.copy(priceToBook = null)
         val fin = f.financialCurrency ?: cur
-        val r = if (fin == cur) 1.0 else rate(fin, cur) ?: return f.copy(priceToBook = null)
-        return f.copy(priceToBook = price / (bv * r))
+        val asIs = price / bv                                                    // pääoma jo kurssin valuutassa
+        val converted = if (fin == cur) null else rate(fin, cur)?.let { price / (bv * it) } // pääoma tilinpäätösvaluutassa
+        val implied = if ((f.trailingPe ?: 0.0) > 0 && (f.returnOnEquity ?: 0.0) > 0) f.trailingPe!! * f.returnOnEquity!! else null
+        fun dist(x: Double) = implied?.let { kotlin.math.abs(kotlin.math.ln(x / it)) } ?: 0.0
+        val pb = when {
+            converted == null && fin == cur -> asIs
+            converted == null -> if (implied != null && dist(asIs) < kotlin.math.ln(3.0)) asIs else null
+            implied == null -> null                                              // valuutta epäselvä, ei voida tarkistaa
+            else -> listOf(asIs, converted).minByOrNull { dist(it) }!!.takeIf { dist(it) < kotlin.math.ln(3.0) }
+        }
+        return f.copy(priceToBook = pb)
     }
 
     /**

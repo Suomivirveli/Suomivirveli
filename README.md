@@ -61,7 +61,7 @@ Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa:
 | Luku | Lähde (ensisijainen → varalla) |
 |---|---|
 | Osinkotuotto | 12 kk ennuste (Inderes/OP) → Yahoo |
-| P/B | itse laskettu: kurssi / oma pääoma per osake valuuttamuunnettuna (Yahoon valmis luku on väärä kahden valuutan yhtiöillä, esim. Telia Helsinki 0,34 vs oikea 3,6) → Inderesin ennustevuoden oma pääoma |
+| P/B | itse laskettu ja tarkistettu: Yahoon pääoma/osake on joskus tilinpäätösvaluutassa (Telia Hki: SEK), joskus jo kurssin valuutassa (Oslon USD-raportoijat, esim. Höegh Autoliners: NOK). Molemmat tulkinnat lasketaan ja valitaan se, joka vastaa identiteettiä P/B ≈ P/E × ROE; jos tarkistus ei onnistu, P/B jätetään tyhjäksi → Inderesin ennustevuoden oma pääoma |
 | ROE | Inderesin ennustevuosi → Yahoo toteutunut |
 | P/E 12 kk | aikapainotettu ennuste-EPS |
 | EPS 12 kk | sama aikapainotettu ennuste kuin mallissa → Yahoo forward EPS → kurssi / P/E |

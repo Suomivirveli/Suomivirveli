@@ -73,13 +73,24 @@ class KeyFiguresTest {
     @Test fun priceToBookComputedInQuoteCurrency() {
         // Telia Helsinki: Yahoon P/B 0,34 on väärä (EUR-kurssi / SEK-pääoma)
         val f = Fundamentals("TELIA1.HE", price = 4.554, currency = "EUR", financialCurrency = "SEK",
-            bookValuePerShare = 13.412, priceToBook = 0.3395, returnOnEquity = 0.10375)
+            bookValuePerShare = 13.412, priceToBook = 0.3395, returnOnEquity = 0.10375, trailingPe = 37.9)
         val n = norm.fundamentals(f)
         assertEquals(4.554 / (13.412 * 0.0886), n.priceToBook!!, 1e-9)
         assertTrue(n.priceToBook!! in 3.5..4.0)
         // samassa valuutassa P/B = kurssi / pääoma
         val nda = norm.fundamentals(Fundamentals("NDA", price = 16.285, currency = "EUR", financialCurrency = "EUR", bookValuePerShare = 9.225))
         assertEquals(16.285 / 9.225, nda.priceToBook!!, 1e-9)
+    }
+
+    @Test fun priceToBookWhenYahooAlreadyConverted() {
+        // Höegh Autoliners (Oslo): raportointi USD, mutta Yahoon pääoma/osake on jo NOK:na -> EI muunneta
+        val nokUsd = CurrencyNormalizer { from, to -> if (from == "USD" && to == "NOK") 9.8 else null }
+        val f = Fundamentals("HAUTO.OL", price = 161.8, currency = "NOK", financialCurrency = "USD",
+            bookValuePerShare = 69.4248, returnOnEquity = 0.27338, trailingPe = 8.7)
+        val pb = nokUsd.fundamentals(f).priceToBook!!
+        assertEquals(161.8 / 69.4248, pb, 1e-9)          // 2,33 – ei 0,24
+        // ei tarkistusmahdollisuutta (ei P/E:tä) ja valuutta epäselvä -> ei arvata
+        assertNull(nokUsd.fundamentals(f.copy(trailingPe = null)).priceToBook)
     }
 
     @Test fun keyFiguresPreferForwardRoe() {
