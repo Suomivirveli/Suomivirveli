@@ -37,6 +37,8 @@ data class ScreenSettings(
     val count: Int = 4,
     /** Millä perusteella parhaat valitaan ja järjestetään (tuotto-odotus näkyy aina). */
     val sortMode: SortMode = SortMode.EXPECTED,
+    /** Vähimmäisluotettavuus (null = kaikki). Oletus: vähintään kohtalainen. */
+    val minReliability: Reliability.Level? = Reliability.Level.MEDIUM,
 )
 
 /** Haun tulos ja kattavuus. */
@@ -305,7 +307,10 @@ class WorldScreener(
         }
 
         // 5) Kelpoisuus ja järjestys; sama yhtiö useassa pörssissä näytetään kerran
-        val ok = analyses.filter { eligible(it, settings.minAnalysts) }
+        val ok = analyses.filter { a ->
+            eligible(a, settings.minAnalysts) &&
+                (settings.minReliability == null || Reliability.of(a).level.ordinal <= settings.minReliability.ordinal)
+        }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
         val ranked = Ranking.sort(ok, settings.sortMode)
             .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }

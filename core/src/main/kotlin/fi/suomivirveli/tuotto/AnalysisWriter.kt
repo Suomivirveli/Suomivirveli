@@ -106,6 +106,20 @@ object AnalysisWriter {
         }
         if (balance.isNotEmpty()) out += "Tase ja kassavirta" to balance.joinToString(", ").replaceFirstChar { it.uppercase() } + "."
 
+        // Ennusteiden suunta ja luotettavuus
+        val k2 = KeyFigures.of(a)
+        val trendText = buildString {
+            k2.epsRevision90d?.let { rv ->
+                append("Ensi vuoden EPS-konsensus ${if (rv >= 0) "noussut" else "laskenut"} ${pct(rv)} 90 päivässä")
+                if (k2.revisionsUp30 != null || k2.revisionsDown30 != null) append(" (30 pv: ${k2.revisionsUp30 ?: 0} nostoa, ${k2.revisionsDown30 ?: 0} laskua)")
+                append(". ")
+            }
+            k2.analysts?.let { append("Analyytikoita: $it. ") }
+        }.trim()
+        if (trendText.isNotEmpty()) out += "Ennusteiden suunta" to trendText
+        val rel = Reliability.of(a)
+        out += "Luotettavuus: ${rel.level.label}" to rel.reasons.joinToString(" ")
+
         out += "Riskit" to if (a.risks.isEmpty()) "Tunnusluvuissa ei havaittu hälyttäviä merkkejä." else a.risks.joinToString(" ") { "• ${it.reason}" }
 
         out += "Yhteenveto" to summary(a)

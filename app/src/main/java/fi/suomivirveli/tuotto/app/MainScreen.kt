@@ -286,7 +286,17 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = nu
             Spacer(Modifier.height(8.dp))
             KeyFiguresRow(KeyFigures.of(a))
             Spacer(Modifier.height(8.dp))
-            Text("Ennusteet: ${e.source}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            val kf = KeyFigures.of(a)
+            val rel = fi.suomivirveli.tuotto.Reliability.of(a)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(
+                    "Ennusteet: ${e.source}",
+                    kf.analysts?.let { "$it anal." },
+                    kf.epsRevision90d?.let { "EPS-ennuste 90 pv ${ReturnModel.pct(it)} " + if (it >= 0.02) "↑" else if (it <= -0.02) "↓" else "→" },
+                ).joinToString(" · "), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(rel.level.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = reliabilityColor(rel.level),
+                    modifier = Modifier.background(reliabilityColor(rel.level).copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
             a.estimates.forEach { est -> EstimateRow(est) }
             Spacer(Modifier.height(6.dp))
             HorizontalDivider()
@@ -330,6 +340,13 @@ fun EstimateRow(est: AnalystEstimate) {
         Text(est.source, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = recColor, modifier = Modifier.width(60.dp))
         Text(parts.joinToString(" · "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Luotettavuustason väri. */
+fun reliabilityColor(l: fi.suomivirveli.tuotto.Reliability.Level): Color = when (l) {
+    fi.suomivirveli.tuotto.Reliability.Level.HIGH -> Positive
+    fi.suomivirveli.tuotto.Reliability.Level.MEDIUM -> WarnColor
+    fi.suomivirveli.tuotto.Reliability.Level.LOW -> Negative
 }
 
 /** Järjestysvalinta. Tuotto-odotus näkyy korteissa aina. */

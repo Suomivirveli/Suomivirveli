@@ -84,6 +84,24 @@ sijojen keskiarvo (puuttuva tai negatiivinen luku = huonoin sija; tasapelissä t
 Maailmanhaussa sama valinta on hakuasetuksissa ja se myös valitsee, mitkä yhtiöt näytetään
 (esim. maailman korkeimmat osinkotuotot ilman riskivaroituksia). Valinnat tallentuvat.
 
+## Ennusteiden suunta ja luotettavuus
+- **Ennusteiden suunta (Yahoo earningsTrend):** ensi vuoden EPS-konsensus nyt vs. 90 päivää sitten sekä
+  nostojen/laskujen määrä 30 päivässä. Kortissa "EPS-ennuste 90 pv +x % ↑/↓". Riskivaroitus, jos ennustetta on
+  laskettu ≥ 10 % (vakava ≥ 20 %).
+- **Analyytikoiden määrä** näkyy kortissa (EPS-ennusteen laatijat).
+- **Liikevaihto:** Inderesin ennuste → Yahoon liikevaihtoennuste (kuluva/ensi tilikausi) → vasta sitten toteutunut.
+- **Luotettavuus (Korkea / Kohtalainen / Matala)** jokaisessa kortissa ja analyysissä perusteluineen:
+  Inderes (+2), OP (+1), analyytikoita ≥ 10 (+2) / 3–9 (+1) / 1–2 (0) / ei lainkaan (−2), Inderesin ennuste yli
+  120 pv vanha (−1), Inderesin ja konsensuksen EPS-ero yli 25 % (−1), kasvuoletus mallin ylärajalla (−1),
+  ennusteita laskettu ≥ 10 % / 90 pv (−1). Korkea ≥ 3, Kohtalainen 1–2, Matala ≤ 0.
+  Kertoo datan pohjasta, ei ole sijoitussuositus.
+- **Maailmanhaku:** asetus *Ennusteiden luotettavuus* (Kaikki / Vähintään kohtalainen (oletus) / Vain korkea).
+
+**Miksi muita lähteitä ei ole kytketty:** MarketScreener (automaattinen haku todennäköisesti käyttöehtojen
+vastaista, ei tarkistettu), TIKR ja Pinpoint (vaativat kirjautumisen; Pinpoint lisäksi omat ennusteet),
+yhtiöiden ohjeistukset (vapaata tekstiä, ei koneluettavaa). Ennustettua vapaata kassavirtaa ei ole
+saatavilla Inderesin julkisilta sivuilta eikä Yahoosta.
+
 ## VIX-hälytys (HUUTAVA OSTA)
 VIX-kortin kytkimillä: **VIX ≥ 50 – HUUTAVA OSTA** (oletuksena päällä) ja **VIX ≥ 30 – OSTA** (valinnainen).
 Taustatarkistus tunnin välein (WorkManager) myös sovelluksen ollessa kiinni; ilmoitus, kun taso nousee,

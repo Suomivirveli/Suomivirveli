@@ -131,7 +131,26 @@ data class Fundamentals(
     /** Taseen loppusumma ja oma pääoma (viimeisin neljännes, tilinpäätösvaluutassa) – haetaan rahoitusyhtiöille. */
     val totalAssets: Double? = null,
     val totalEquity: Double? = null,
+    /** Ensi vuoden (+1y) EPS-konsensus nyt, 30 ja 90 päivää sitten (Yahoo epsTrend, [estimateCurrency]). */
+    val epsNextYearNow: Double? = null,
+    val epsNextYear30d: Double? = null,
+    val epsNextYear90d: Double? = null,
+    /** EPS-ennusteiden nostot / laskut 30 päivässä (+1y). */
+    val revisionsUp30: Int? = null,
+    val revisionsDown30: Int? = null,
+    /** EPS-ennusteen (+1y) laatineiden analyytikoiden määrä. */
+    val epsAnalysts: Int? = null,
+    /** Liikevaihtoennusteet: kuluva (0y) ja ensi (+1y) tilikausi, keskiarvo ([estimateCurrency]). */
+    val revenueEstimateThisYear: Double? = null,
+    val revenueEstimateNextYear: Double? = null,
+    val revenueAnalysts: Int? = null,
+    /** Yahoon ennusteiden valuutta (epsTrendCurrency). */
+    val estimateCurrency: String? = null,
 ) {
+    /** EPS-ennusteen (+1y) muutos 90 päivässä, desimaali. */
+    val epsRevision90d: Double? get() =
+        if (epsNextYearNow != null && epsNextYear90d != null && epsNextYear90d > 0) epsNextYearNow / epsNextYear90d - 1 else null
+
     /** Rahoitusalan ryhmä velkavipuarvioon. */
     enum class FinKind { NONE, BANK, INSURER, OTHER_FINANCIAL }
 

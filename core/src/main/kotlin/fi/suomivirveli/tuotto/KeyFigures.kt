@@ -32,6 +32,12 @@ data class KeyFigures(
     val ebitMargin: Double? = null,
     /** 12 kk ennustettu osinko per osake, samassa valuutassa kuin EPS ([epsCurrency]). */
     val dps: Double? = null,
+    /** Ensi vuoden EPS-ennusteen muutos 90 päivässä (Yahoo). */
+    val epsRevision90d: Double? = null,
+    val revisionsUp30: Int? = null,
+    val revisionsDown30: Int? = null,
+    /** Analyytikoiden määrä (Yahoo). */
+    val analysts: Int? = null,
 ) {
     /** Jako-osuus = osinko / EPS (12 kk ennusteet). */
     val payout: Double? get() = if (dps != null && eps != null && eps > 0) dps / eps else null
@@ -59,9 +65,20 @@ data class KeyFigures(
             val rev = a.estimates.firstOrNull { it.revenue.isNotEmpty() }
             val y0 = if (today.monthValue >= 7) today.year + 1 else today.year
             val year = rev?.let { e -> listOf(y0, today.year, today.year + 1).firstOrNull { it in e.revenue } }
-            val revenue = year?.let { rev.revenue[it] } ?: f?.totalRevenue
-            val revCur = if (year != null) rev.reportCurrency else f?.financialCurrency ?: f?.currency
+            // Varalla Yahoon liikevaihtoennuste (kuluva / ensi tilikausi), vasta sitten toteutunut 12 kk
+            val yYear: Int? = if (year == null && f != null) {
+                when {
+                    today.monthValue >= 7 && f.revenueEstimateNextYear != null -> today.year + 1
+                    f.revenueEstimateThisYear != null -> today.year
+                    f.revenueEstimateNextYear != null -> today.year + 1
+                    else -> null
+                }
+            } else null
+            val yRev = when (yYear) { today.year + 1 -> f?.revenueEstimateNextYear; today.year -> f?.revenueEstimateThisYear; else -> null }
+            val revenue = year?.let { rev.revenue[it] } ?: yRev ?: f?.totalRevenue
+            val revCur = if (year != null) rev.reportCurrency else f?.estimateCurrency ?: f?.financialCurrency ?: f?.currency
             val revGrowth = year?.let { y -> rev.revenue[y - 1]?.takeIf { it > 0 }?.let { prev -> rev.revenue[y]!! / prev - 1 } }
+                ?: if (yYear == today.year + 1 && f?.revenueEstimateThisYear != null && f.revenueEstimateThisYear > 0 && yRev != null) yRev / f.revenueEstimateThisYear - 1 else null
                 ?: f?.revenueGrowth
             val ebit = year?.let { rev.ebit[it] }
             val ebitMargin = if (ebit != null && revenue != null && revenue > 0) ebit / revenue else f?.operatingMargins
@@ -72,7 +89,8 @@ data class KeyFigures(
 
             return KeyFigures(a.expected.dividendPart, pb, roe, est?.roe != null, pe,
                 eps, f?.currency ?: a.estimates.firstOrNull()?.currency, peg,
-                revenue, year, revCur, revGrowth, ebit, ebitMargin, dps)
+                revenue, year ?: yYear, revCur, revGrowth, ebit, ebitMargin, dps,
+                f?.epsRevision90d, f?.revisionsUp30, f?.revisionsDown30, maxOf(f?.analystCount ?: 0, f?.epsAnalysts ?: 0).takeIf { it > 0 })
         }
 
         /** Iso luku luettavaksi: 13,6 mrd EUR / 726 milj. EUR. */

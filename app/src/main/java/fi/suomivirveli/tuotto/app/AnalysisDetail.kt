@@ -155,6 +155,14 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
             Text("Myös Inderesin seuraamat pohjoismaiset (ilman Yahoo-analyytikoita)", fontSize = 12.sp)
         }
 
+        Text("Ennusteiden luotettavuus", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(null to "Kaikki", fi.suomivirveli.tuotto.Reliability.Level.MEDIUM to "Vähintään kohtalainen",
+                fi.suomivirveli.tuotto.Reliability.Level.HIGH to "Vain korkea").forEach { (lvl, label) ->
+                FilterChip(selected = st.minReliability == lvl, onClick = { onChange(st.copy(minReliability = lvl)) }, label = { Text(label, fontSize = 12.sp) })
+            }
+        }
+
         Text("Järjestys (valitsee myös, mitkä yhtiöt näytetään)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             fi.suomivirveli.tuotto.SortMode.entries.forEach { m ->
@@ -257,6 +265,8 @@ fun WorldScreenCard(
                                     k.peg?.let { "PEG ${ReturnModel.fmt2(it)}" },
                                     k.ebitMargin?.let { "EBIT ${ReturnModel.fmt1(it * 100)} %" },
                                 ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val rel = fi.suomivirveli.tuotto.Reliability.of(a)
+                                Text("Luotettavuus: ${rel.level.label}", fontSize = 11.sp, color = reliabilityColor(rel.level))
                                 fi.suomivirveli.tuotto.Ranking.note(r, st.sortMode)?.let {
                                     Text("▲ $it", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                 }

@@ -242,6 +242,13 @@ object ReturnModel {
                 r += RiskFlag(Severity.MEDIUM, "Vapaa kassavirta negatiivinen.")
             }
         }
+        // Ennusteiden muutossuunta: analyytikot laskeneet ensi vuoden EPS-ennustetta selvästi
+        f.epsRevision90d?.let { rv ->
+            val down = f.revisionsDown30 ?: 0; val up = f.revisionsUp30 ?: 0
+            if (rv <= -0.20) r += RiskFlag(Severity.HIGH, "Analyytikot ovat leikanneet ensi vuoden EPS-ennustetta ${pct(rv)} 90 päivässä.")
+            else if (rv <= -0.10) r += RiskFlag(Severity.MEDIUM, "Ensi vuoden EPS-ennustetta laskettu ${pct(rv)} 90 päivässä" +
+                (if (down > 0 || up > 0) " (30 pv: $up nostoa, $down laskua)." else "."))
+        }
         // Rahoitusyhtiöiden velkavipu: velka/oma pääoma ei sovellu pankeille, joten jako ryhmiin
         val eq = f.equityRatio
         val lev = f.leveragePct

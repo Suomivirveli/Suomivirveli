@@ -355,6 +355,9 @@ class YahooClient(client: OkHttpClient? = null) {
         val ap = r["assetProfile"].obj
         val trend = r["earningsTrend"].obj?.get("trend").arr
         val nextYear = trend?.mapNotNull { it.obj }?.firstOrNull { it["period"].str == "+1y" }
+        val thisYear = trend?.mapNotNull { it.obj }?.firstOrNull { it["period"].str == "0y" }
+        val epsTrend = nextYear?.get("epsTrend").obj
+        val revs = nextYear?.get("epsRevisions").obj
 
         val px = price?.get("regularMarketPrice").raw ?: fd?.get("currentPrice").raw
         return Fundamentals(
@@ -390,6 +393,16 @@ class YahooClient(client: OkHttpClient? = null) {
             priceToBook = ks?.get("priceToBook").raw,
             returnOnEquity = fd?.get("returnOnEquity").raw,
             totalRevenue = fd?.get("totalRevenue").raw,
+            epsNextYearNow = epsTrend?.get("current").raw,
+            epsNextYear30d = epsTrend?.get("30daysAgo").raw,
+            epsNextYear90d = epsTrend?.get("90daysAgo").raw,
+            revisionsUp30 = revs?.get("upLast30days").raw?.toInt(),
+            revisionsDown30 = revs?.get("downLast30days").raw?.toInt(),
+            epsAnalysts = nextYear?.get("earningsEstimate").obj?.get("numberOfAnalysts").raw?.toInt(),
+            revenueEstimateThisYear = thisYear?.get("revenueEstimate").obj?.get("avg").raw?.takeIf { it > 0 },
+            revenueEstimateNextYear = nextYear?.get("revenueEstimate").obj?.get("avg").raw?.takeIf { it > 0 },
+            revenueAnalysts = nextYear?.get("revenueEstimate").obj?.get("numberOfAnalysts").raw?.toInt()?.takeIf { it > 0 },
+            estimateCurrency = epsTrend?.get("epsTrendCurrency").str,
             operatingMargins = fd?.get("operatingMargins").raw,
         )
     }
