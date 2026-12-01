@@ -158,8 +158,12 @@ class WorldScreener(
         fun eligible(a: Analysis, minAnalysts: Int = 3): Boolean {
             if (a.expected.total == null || a.risks.isNotEmpty()) return false
             val f = a.fundamentals ?: return false
-            val financial = f.sector?.contains("Financial", ignoreCase = true) == true
-            if (!financial && (f.freeCashflow == null || (f.debtToEquity == null && f.totalDebt == null))) return false
+            // Riskiarvion tiedot pakollisia: muilta kassavirta + velka; rahoitusyhtiöiltä vipu/omavaraisuus
+            when (f.finKind) {
+                Fundamentals.FinKind.NONE -> if (f.freeCashflow == null || (f.debtToEquity == null && f.totalDebt == null)) return false
+                Fundamentals.FinKind.OTHER_FINANCIAL -> if (f.leveragePct == null && f.equityRatio == null) return false
+                Fundamentals.FinKind.BANK, Fundamentals.FinKind.INSURER -> if (f.equityRatio == null) return false
+            }
             val pe = a.expected.forwardPe ?: return false
             if (pe < 4 || pe > 60) return false
             f.trailingPe?.let { if (it > 0 && pe < it * 0.5) return false }

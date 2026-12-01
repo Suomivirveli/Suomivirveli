@@ -108,7 +108,14 @@ class YahooClient(client: OkHttpClient? = null) {
                 (c?.let { "&crumb=" + URLEncoder.encode(it, "UTF-8") } ?: "")
             val (code, body) = runCatching { get(url) }.getOrNull() ?: break
             if (code == 200) {
-                parseQuoteSummary(symbol, body)?.let { return it }
+                parseQuoteSummary(symbol, body)?.let { f ->
+                    // Rahoitusyhtiöille tase (oma pääoma, taseen loppusumma) velkavipuarvioon
+                    if (f.finKind != Fundamentals.FinKind.NONE) {
+                        val (assets, equity) = balance(symbol)
+                        return f.copy(totalAssets = assets, totalEquity = equity)
+                    }
+                    return f
+                }
                 break
             }
             if (code == 401 || code == 403) { crumb = null; continue }
@@ -123,6 +130,29 @@ class YahooClient(client: OkHttpClient? = null) {
             fiftyTwoWeekHigh = chart.closes.maxOrNull(),
             fiftyTwoWeekLow = chart.closes.minOrNull(),
         )
+    }
+
+    /** Viimeisin taseen loppusumma ja oma pääoma Yahoon aikasarjasta (neljännes, varalla vuosi). */
+    fun balance(symbol: String): Pair<Double?, Double?> {
+        val enc = URLEncoder.encode(symbol, "UTF-8")
+        val now = System.currentTimeMillis() / 1000
+        val url = "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/$enc" +
+            "?type=quarterlyTotalAssets,quarterlyStockholdersEquity,annualTotalAssets,annualStockholdersEquity" +
+            "&period1=${now - 3 * 365 * 86400L}&period2=$now"
+        val (code, body) = runCatching { get(url) }.getOrNull() ?: return null to null
+        if (code != 200) return null to null
+        return parseBalance(body)
+    }
+
+    fun parseBalance(body: String): Pair<Double?, Double?> {
+        val res = runCatching { json.parseToJsonElement(body).obj?.get("timeseries").obj?.get("result").arr }.getOrNull() ?: return null to null
+        val m = res.mapNotNull { e ->
+            val o = e.obj ?: return@mapNotNull null
+            val type = o["meta"].obj?.get("type").arr?.firstOrNull().str ?: return@mapNotNull null
+            val v = o[type].arr?.lastOrNull { it.obj?.get("reportedValue") != null }.obj?.get("reportedValue").obj?.get("raw").num
+            v?.let { type to it }
+        }.toMap()
+        return (m["quarterlyTotalAssets"] ?: m["annualTotalAssets"]) to (m["quarterlyStockholdersEquity"] ?: m["annualStockholdersEquity"])
     }
 
     data class Chart(
@@ -333,6 +363,7 @@ class YahooClient(client: OkHttpClient? = null) {
             currency = price?.get("currency").str ?: sd?.get("currency").str,
             financialCurrency = fd?.get("financialCurrency").str,
             sector = ap?.get("sector").str,
+            industry = ap?.get("industry").str,
             forwardPe = ks?.get("forwardPE").raw ?: sd?.get("forwardPE").raw,
             trailingPe = sd?.get("trailingPE").raw,
             forwardEps = ks?.get("forwardEps").raw,

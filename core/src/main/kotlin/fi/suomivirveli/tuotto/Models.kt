@@ -126,7 +126,34 @@ data class Fundamentals(
     val totalRevenue: Double? = null,
     /** Liikevoittomarginaali (EBIT-%), desimaali. */
     val operatingMargins: Double? = null,
-)
+    /** Toimiala (Yahoo assetProfile.industry), esim. "Banks - Regional", "Credit Services". */
+    val industry: String? = null,
+    /** Taseen loppusumma ja oma pääoma (viimeisin neljännes, tilinpäätösvaluutassa) – haetaan rahoitusyhtiöille. */
+    val totalAssets: Double? = null,
+    val totalEquity: Double? = null,
+) {
+    /** Rahoitusalan ryhmä velkavipuarvioon. */
+    enum class FinKind { NONE, BANK, INSURER, OTHER_FINANCIAL }
+
+    val finKind: FinKind get() {
+        val fin = sector?.contains("Financial", ignoreCase = true) == true
+        if (!fin) return FinKind.NONE
+        val ind = industry ?: ""
+        return when {
+            ind.contains("Bank", ignoreCase = true) -> FinKind.BANK
+            ind.contains("Insurance", ignoreCase = true) -> FinKind.INSURER
+            else -> FinKind.OTHER_FINANCIAL
+        }
+    }
+
+    /** Omavaraisuusaste = oma pääoma / taseen loppusumma. */
+    val equityRatio: Double? get() =
+        if (totalAssets != null && totalEquity != null && totalAssets > 0 && totalEquity > 0) totalEquity / totalAssets else null
+
+    /** Velka / oma pääoma, % (Yahoo tai laskettuna taseesta). */
+    val leveragePct: Double? get() = debtToEquity
+        ?: if (totalDebt != null && totalEquity != null && totalEquity > 0) totalDebt / totalEquity * 100 else null
+}
 
 enum class Severity { HIGH, MEDIUM }
 

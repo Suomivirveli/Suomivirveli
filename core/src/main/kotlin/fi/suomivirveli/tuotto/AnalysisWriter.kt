@@ -87,6 +87,10 @@ object AnalysisWriter {
 
         val balance = buildList {
             val fin = f?.sector?.contains("Financial", ignoreCase = true) == true
+            if (f != null && fin) {
+                f.equityRatio?.let { add("omavaraisuus ${ReturnModel.fmt1(it * 100)} % (vipu ${fmt1(1 / it)}x)") }
+                if (f.finKind == Fundamentals.FinKind.OTHER_FINANCIAL) f.leveragePct?.let { add("velka/oma pääoma ${it.toInt()} %") }
+            }
             if (f != null && !fin) {
                 if (f.totalDebt != null && f.ebitda != null && f.ebitda > 0) add("nettovelka/EBITDA ${fmt1((f.totalDebt - (f.totalCash ?: 0.0)) / f.ebitda)}x")
                 f.debtToEquity?.let { add("velka/oma pääoma ${it.toInt()} %") }

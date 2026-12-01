@@ -242,6 +242,26 @@ object ReturnModel {
                 r += RiskFlag(Severity.MEDIUM, "Vapaa kassavirta negatiivinen.")
             }
         }
+        // Rahoitusyhtiöiden velkavipu: velka/oma pääoma ei sovellu pankeille, joten jako ryhmiin
+        val eq = f.equityRatio
+        val lev = f.leveragePct
+        fun eqText() = eq?.let { ", omavaraisuus ${ReturnModel.fmt1(it * 100)} %" } ?: ""
+        when (f.finKind) {
+            Fundamentals.FinKind.OTHER_FINANCIAL -> when {
+                // leasing, kuluttajarahoitus, sijoituspalvelut: velalla rahoitettu liiketoiminta
+                lev != null && lev > 600 -> r += RiskFlag(Severity.HIGH, "Erittäin korkea velkavipu (velka/oma pääoma ${lev.toInt()} %${eqText()}) – luottotappiot syövät nopeasti oman pääoman.")
+                lev != null && lev > 300 -> r += RiskFlag(Severity.MEDIUM, "Korkea velkavipu (velka/oma pääoma ${lev.toInt()} %${eqText()}) – saamisten laatu ja luottotappiot ratkaisevat.")
+                // omavaraisuutta käytetään vain, jos velkatietoa ei ole (esim. henkivakuuttajan tase = vakuutusvastuut, ei lainaa)
+                lev == null && eq != null && eq < 0.10 -> r += RiskFlag(Severity.MEDIUM, "Matala omavaraisuus ${ReturnModel.fmt1(eq * 100)} % (vipu ${fmt1(1 / eq)}x).")
+            }
+            Fundamentals.FinKind.BANK -> if (eq != null && eq < 0.04) {
+                r += RiskFlag(Severity.MEDIUM, "Pankin ohut oma pääoma: omavaraisuus ${ReturnModel.fmt1(eq * 100)} % (vipu ${fmt1(1 / eq)}x).")
+            }
+            Fundamentals.FinKind.INSURER -> if (eq != null && eq < 0.05) {
+                r += RiskFlag(Severity.MEDIUM, "Vakuutusyhtiön ohut oma pääoma: omavaraisuus ${ReturnModel.fmt1(eq * 100)} %.")
+            }
+            Fundamentals.FinKind.NONE -> {}
+        }
         if (f.price != null && f.fiftyTwoWeekHigh != null && f.fiftyTwoWeekHigh > 0) {
             val dd = f.price / f.fiftyTwoWeekHigh - 1
             if (dd <= -0.40) r += RiskFlag(Severity.MEDIUM, "Kurssi ${pct(dd)} 52 viikon huipusta – markkina hinnoittelee ongelmia.")

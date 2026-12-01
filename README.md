@@ -53,7 +53,14 @@ velka/oma pääoma > 250 %, nettovelka/EBITDA > 5x.
 Kohonnut (oranssi): tulosennuste −15 %, jako-osuus > 100 %, liikevaihto −10 %, velka/oma pääoma > 150 %,
 nettovelka/EBITDA > 3,5x, current ratio < 0,8, negatiivinen vapaa kassavirta, kurssi −40 % 52 vk huipusta,
 analyytikkokonsensus myy, Inderes/OP-suositus Myy, Inderes/OP EPS-ennuste laskee ≥ 15 % ensi vuonna,
-Inderesin liiketoimintariski 4/4. (Velkamittarit ohitetaan pankeilta ja vakuuttajilta.)
+Inderesin liiketoimintariski 4/4.
+
+**Velkavipu toimialan mukaan:**
+- *Muut kuin rahoitusyhtiöt:* velka/oma pääoma > 150 % (vakava > 250 %), nettovelka/EBITDA > 3,5x (vakava > 5x).
+- *Muut rahoitusyhtiöt* (leasing, kuluttajarahoitus, sijoituspalvelut): velka/oma pääoma > 300 % = korkea velkavipu,
+  > 600 % = vakava; jos velkatietoa ei ole, omavaraisuus < 10 %. Esim. Far East Horizon: 441 %, omavaraisuus 14 %.
+- *Pankit:* omavaraisuus (oma pääoma / tase) < 4 % (vipu > 25x). *Vakuuttajat:* omavaraisuus < 5 %.
+Rahoitusyhtiöiden tase haetaan Yahoon taseaikasarjasta. Maailman parhaiden listalle pääsee vain, jos nämä tiedot löytyvät.
 
 ## Tunnusluvut
 Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa:

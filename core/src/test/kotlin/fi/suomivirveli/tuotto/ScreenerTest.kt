@@ -38,7 +38,10 @@ class ScreenerTest {
         assertTrue(!s.eligible(ReturnModel.analyze(Holding("d", "D", "D"), ok.copy(fiftyTwoWeekHigh = 20.0))))
         // riskitiedot puuttuvat -> hylätään (paitsi rahoitusyhtiöt velan osalta)
         assertTrue(!s.eligible(ReturnModel.analyze(Holding("e", "E", "E"), ok.copy(freeCashflow = null))))
-        assertTrue(s.eligible(ReturnModel.analyze(Holding("f", "F", "F"), ok.copy(debtToEquity = null, sector = "Financial Services"))))
+        // rahoitusyhtiö: ilman vipu-/taselukuja ei kelpaa, pankki jolla tase-tiedot kelpaa
+        assertTrue(!s.eligible(ReturnModel.analyze(Holding("f", "F", "F"), ok.copy(debtToEquity = null, sector = "Financial Services"))))
+        assertTrue(s.eligible(ReturnModel.analyze(Holding("g", "G", "G"), ok.copy(debtToEquity = null, sector = "Financial Services",
+            industry = "Banks - Regional", totalAssets = 7e11, totalEquity = 3.1e10))))
     }
 
     @Test fun preFilterKeepsOnlyRuleBasedExclusions() {
