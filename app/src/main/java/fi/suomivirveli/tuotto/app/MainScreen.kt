@@ -332,6 +332,8 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = nu
             }
             a.holding.note?.let { Text("📝 $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             a.error?.let { Text("Virhe: $it", fontSize = 11.sp, color = Negative) }
+            Text(Disclaimer.CARDS, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

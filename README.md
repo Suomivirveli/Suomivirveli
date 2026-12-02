@@ -13,7 +13,7 @@ voivat olla virheellisiä tai vanhentuneita; ennusteet eivät ole tae tulevasta 
 sijoituspäätökset ovat käyttäjän omalla vastuulla, eikä tekijä vastaa ohjelman käytöstä aiheutuvista
 vahingoista.
 
-**Ennusteet eivät koskaan korvaa jalkatyötä.** Ohjelman avulla löydät yhtiöitä ja niiden analyytikkoennusteet,
+**Analyysikortit eivät ole kehotus ostaa tai myydä osakkeita.** **Ennusteet eivät koskaan korvaa jalkatyötä.** Ohjelman avulla löydät yhtiöitä ja niiden analyytikkoennusteet,
 mutta yhtiöiden tarkempi tutkiminen on sinun vastuullasi. Sijoituspäätökset teet vain sinä itse.
 Sijoittamisessa on aina riski, ettet saa sijoittamiasi rahoja takaisin.
 
