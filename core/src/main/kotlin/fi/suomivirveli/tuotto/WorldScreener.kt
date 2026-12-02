@@ -297,7 +297,7 @@ class WorldScreener(
                                 .also { estCache[s] = Cached(it, System.currentTimeMillis()) }
                         }
                         val fn = f?.let { norm.fundamentals(it) }
-                        val estN = est?.let { e -> fn?.currency?.let { norm.estimate(e, it) } ?: e }
+                        val estN = est?.let { e -> fn?.currency?.let { norm.estimate(e, it) } ?: e }?.takeIf { norm.sameCompany(it, fn) }
                         val a = ReturnModel.analyze(h, fn, fairPe, null, listOfNotNull(estN))
                         onProgress(Progress("Analysoidaan seurannassa olevat", analyzedCount.incrementAndGet(), toAnalyze.size))
                         a

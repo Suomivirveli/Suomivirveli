@@ -38,6 +38,8 @@ data class KeyFigures(
     val revisionsDown30: Int? = null,
     /** Analyytikoiden määrä (Yahoo). */
     val analysts: Int? = null,
+    /** PEG:n laskennassa käytetty EPS-kasvu (desimaali); PEG puuttuu, jos kasvu < 1 %. */
+    val pegGrowth: Double? = null,
 ) {
     /** Jako-osuus = osinko / EPS (12 kk ennusteet). */
     val payout: Double? get() = if (dps != null && eps != null && eps > 0) dps / eps else null
@@ -90,7 +92,7 @@ data class KeyFigures(
             return KeyFigures(a.expected.dividendPart, pb, roe, est?.roe != null, pe,
                 eps, f?.currency ?: a.estimates.firstOrNull()?.currency, peg,
                 revenue, year ?: yYear, revCur, revGrowth, ebit, ebitMargin, dps,
-                f?.epsRevision90d, f?.revisionsUp30, f?.revisionsDown30, maxOf(f?.analystCount ?: 0, f?.epsAnalysts ?: 0).takeIf { it > 0 })
+                f?.epsRevision90d, f?.revisionsUp30, f?.revisionsDown30, maxOf(f?.analystCount ?: 0, f?.epsAnalysts ?: 0).takeIf { it > 0 }, g)
         }
 
         /** Iso luku luettavaksi: 13,6 mrd EUR / 726 milj. EUR. */

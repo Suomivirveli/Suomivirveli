@@ -42,7 +42,8 @@ class PortfolioService(
                 // Ennusteet muunnetaan sen kurssin valuuttaan, jota malli käyttää
                 val priceCurrency = r.getOrNull()?.currency
                 val ests = listOfNotNull(
-                    slugFor(h)?.let { inderesCache[it] }?.let { e -> if (priceCurrency == null) e else norm.estimate(e, priceCurrency) },
+                    slugFor(h)?.let { inderesCache[it] }?.let { e -> if (priceCurrency == null) e else norm.estimate(e, priceCurrency) }
+                        ?.takeIf { norm.sameCompany(it, r.getOrNull()) },   // väärä tunniste -> ei toisen yhtiön ennusteita
                     h.op?.toEstimate(),
                 )
                 val err = if (r.isFailure && ests.isEmpty()) r.exceptionOrNull()?.message else null

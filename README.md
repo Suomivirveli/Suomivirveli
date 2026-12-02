@@ -90,12 +90,14 @@ Maailmanhaussa sama valinta on hakuasetuksissa ja se myös valitsee, mitkä yhti
   laskettu ≥ 10 % (vakava ≥ 20 %).
 - **Analyytikoiden määrä** näkyy kortissa (EPS-ennusteen laatijat).
 - **Liikevaihto:** Inderesin ennuste → Yahoon liikevaihtoennuste (kuluva/ensi tilikausi) → vasta sitten toteutunut.
-- **Luotettavuus (Korkea / Kohtalainen / Matala)** jokaisessa kortissa ja analyysissä perusteluineen:
-  Inderes (+2), OP (+1), analyytikoita ≥ 10 (+2) / 3–9 (+1) / 1–2 (0) / ei lainkaan (−2), Inderesin ennuste yli
-  120 pv vanha (−1), Inderesin ja konsensuksen EPS-ero yli 25 % (−1), kasvuoletus mallin ylärajalla (−1),
-  ennusteita laskettu ≥ 10 % / 90 pv (−1). Korkea ≥ 3, Kohtalainen 1–2, Matala ≤ 0.
-  Kertoo datan pohjasta, ei ole sijoitussuositus.
-- **Maailmanhaku:** asetus *Ennusteiden luotettavuus* (Kaikki / Vähintään kohtalainen (oletus) / Vain korkea).
+- **Luotettavuus (Korkea / Kohtalainen / Matala)** jokaisessa kortissa. **Taso = EPS-ennusteen suunta:**
+  ensi vuoden EPS-konsensus laskenut 90 päivässä → **Matala**, noussut → **Korkea**. Jos 90 päivän tietoa ei ole,
+  suunta luetaan ennusteista (ensi vuoden EPS vs. kuluvan vuoden EPS). Vasta jos kumpaakaan ei ole, taso tulee
+  muista tekijöistä. Muut tekijät näkyvät perusteluissa: Inderes/OP, analyytikoiden määrä, Inderesin ennusteen ikä
+  (> 120 pv), Inderesin ja konsensuksen ero (> 25 %), kasvuoletus mallin ylärajalla.
+- **Väärän yhtiön suoja:** jos Inderesin kurssi poikkeaa Yahoon kurssista (samassa valuutassa) yli 30 %,
+  Inderesin ennustetta ei käytetä (todennäköisesti väärä tunniste).
+- **Maailmanhaku:** asetus *Ennusteiden luotettavuus* (Kaikki / Vähintään kohtalainen (oletus: laskevan EPS-ennusteen yhtiöt pois) / Vain korkea).
 
 **Miksi muita lähteitä ei ole kytketty:** MarketScreener (automaattinen haku todennäköisesti käyttöehtojen
 vastaista, ei tarkistettu), TIKR ja Pinpoint (vaativat kirjautumisen; Pinpoint lisäksi omat ennusteet),

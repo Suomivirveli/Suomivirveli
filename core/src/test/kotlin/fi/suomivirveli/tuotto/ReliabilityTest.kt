@@ -17,21 +17,37 @@ class ReliabilityTest {
         assertTrue(ReturnModel.risks(f.copy(epsNextYear90d = 0.74)).isEmpty())   // -5 % ei varoitusta
     }
 
-    @Test fun reliabilityLevels() {
+    @Test fun levelFollowsEpsForecastDirection() {
         val inderes = AnalystEstimate("Inderes", 25.0, "Lisää", mapOf(2026 to 1.2, 2027 to 1.4, 2028 to 1.5), mapOf(2027 to 0.9), "2026-11-06")
-        val f = Fundamentals("K", price = 25.0, currency = "EUR", analystCount = 6, epsNextYearNow = 1.43, epsNextYear90d = 1.30, estimateCurrency = "EUR")
-        val high = Reliability.of(ReturnModel.analyze(Holding("k", "K", "K"), f, estimates = listOf(inderes), today = today), today)
-        assertEquals(Reliability.Level.HIGH, high.level)
-        assertTrue(high.reasons.any { it.contains("samansuuntaiset") })
+        fun lvl(f: Fundamentals, ests: List<AnalystEstimate> = listOf(inderes)) =
+            Reliability.of(ReturnModel.analyze(Holding("k", "K", "K"), f, estimates = ests, today = today), today).level
+        val base = Fundamentals("K", price = 25.0, currency = "EUR", analystCount = 15, estimateCurrency = "EUR")
+        // laaja konsensus mutta ennuste laskee -> Matala (UPM -11 %, L&T -7,2 %, pienikin lasku)
+        assertEquals(Reliability.Level.LOW, lvl(base.copy(epsNextYearNow = 1.62, epsNextYear90d = 1.82)))
+        assertEquals(Reliability.Level.LOW, lvl(base.copy(epsNextYearNow = 0.995, epsNextYear90d = 1.0)))
+        // nousee -> Korkea (myös yhdellä analyytikolla)
+        assertEquals(Reliability.Level.HIGH, lvl(base.copy(analystCount = 1, epsNextYearNow = 1.43, epsNextYear90d = 1.30)))
+        // ei 90 pv tietoa -> ennusteiden polku: 2027e 1,4 > 2026e 1,2 -> Korkea; laskeva polku -> Matala
+        assertEquals(Reliability.Level.HIGH, lvl(base))
+        assertEquals(Reliability.Level.LOW, lvl(base, listOf(inderes.copy(eps = mapOf(2026 to 1.2, 2027 to 1.0)))))
+        // ei mitään suuntatietoa eikä ennusteita -> Matala (pisteet)
+        assertEquals(Reliability.Level.LOW, lvl(Fundamentals("X", price = 10.0), emptyList()))
+    }
 
-        // yksi analyytikko, ei Inderesiä, kasvu katossa -> matala
-        val thin = Fundamentals("X", price = 10.0, analystCount = 1, forwardPe = 8.0, growthNextYear = 0.6)
-        assertEquals(Reliability.Level.LOW, Reliability.of(ReturnModel.analyze(Holding("x", "X", "X"), thin), today).level)
-
-        // vanha Inderes-ennuste ja iso ero konsensukseen laskee
-        val old = inderes.copy(date = "2026-05-01", eps = mapOf(2027 to 2.0))
-        val r = Reliability.of(ReturnModel.analyze(Holding("k", "K", "K"), f.copy(analystCount = 2), estimates = listOf(old), today = today), today)
+    @Test fun reasonsStillListed() {
+        val old = AnalystEstimate("Inderes", 25.0, "Lisää", mapOf(2026 to 1.2, 2027 to 2.0), mapOf(2027 to 0.9), "2026-05-01")
+        val f = Fundamentals("K", price = 25.0, currency = "EUR", analystCount = 2, epsNextYearNow = 1.43, epsNextYear90d = 1.30, estimateCurrency = "EUR")
+        val r = Reliability.of(ReturnModel.analyze(Holding("k", "K", "K"), f, estimates = listOf(old), today = today), today)
+        assertEquals(Reliability.Level.HIGH, r.level)
+        assertTrue(r.reasons.any { it.contains("noussut") })
         assertTrue(r.reasons.any { it.contains("päivää vanha") } && r.reasons.any { it.contains("eroavat") }, r.reasons.toString())
+    }
+
+    @Test fun wrongInderesCompanyIsRejected() {
+        val norm = CurrencyNormalizer { _, _ -> null }
+        val f = Fundamentals("LASTIK.HE", price = 6.35, currency = "EUR")
+        assertTrue(!norm.sameCompany(AnalystEstimate("Inderes", 2.5, null, emptyMap(), emptyMap(), null, lastPrice = 1.956, currency = "EUR"), f))
+        assertTrue(norm.sameCompany(AnalystEstimate("Inderes", 8.1, null, emptyMap(), emptyMap(), null, lastPrice = 6.30, currency = "EUR"), f))
     }
 
     @Test fun parsesEarningsTrend() {

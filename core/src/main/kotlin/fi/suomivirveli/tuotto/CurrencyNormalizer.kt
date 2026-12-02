@@ -29,6 +29,17 @@ class CurrencyNormalizer(private val rate: (String, String) -> Double?) {
     }
 
     /**
+     * Varmistaa, että ennuste kuuluu samalle yhtiölle: Inderesin kurssin (muunnettuna kurssin valuuttaan)
+     * pitää olla lähellä Yahoon kurssia. Yli 30 %:n ero = todennäköisesti väärä yhtiö (väärä tunniste).
+     */
+    fun sameCompany(e: AnalystEstimate, f: Fundamentals?): Boolean {
+        val p1 = e.lastPrice ?: return true
+        val p2 = f?.price ?: return true
+        if (e.currency != null && f.currency != null && e.currency != f.currency) return true // ei vertailukelpoinen
+        return kotlin.math.abs(p1 / p2 - 1) <= 0.30
+    }
+
+    /**
      * P/B lasketaan itse ja tarkistetaan.
      *
      * Yahoon "oma pääoma per osake" on epäjohdonmukaisessa valuutassa: joskus tilinpäätösvaluutassa
