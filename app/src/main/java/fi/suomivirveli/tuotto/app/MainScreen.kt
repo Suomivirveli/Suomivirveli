@@ -398,7 +398,7 @@ fun KeyFiguresRow(k: KeyFigures) {
             KeyFigure("EPS 12 kk", k.eps?.let { ReturnModel.fmt2(it) + " " + (k.epsCurrency ?: "") },
                 k.payout?.let { "jako " + ReturnModel.pct0(it) })
             KeyFigure("PEG", k.peg?.let { ReturnModel.fmt2(it) },
-                if (k.peg == null && k.pegGrowth != null) "kasvu ${ReturnModel.pct(k.pegGrowth)}/v" else null)
+                k.pegGrowth?.takeIf { k.peg == null }?.let { "kasvu ${ReturnModel.pct(it)}/v" })
             KeyFigure(
                 "Liikevaihto" + (k.revenueYear?.let { " ${it % 100}e" } ?: ""),
                 k.revenue?.let { KeyFigures.money(it, null) },
