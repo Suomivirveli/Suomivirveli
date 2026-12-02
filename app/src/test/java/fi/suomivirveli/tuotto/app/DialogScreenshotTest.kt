@@ -50,6 +50,7 @@ class DialogScreenshotTest {
         if (rule.onAllNodesWithText("Ymmärrän ja hyväksyn").fetchSemanticsNodes().isNotEmpty()) {
             saveTopWindow("disclaimer")          // ensimmäinen käynnistys
             rule.acceptDisclaimer()
+        rule.addExamplesIfEmpty()
         }
         // Hyväksynnän jälkeen sovellus on käytettävissä eikä ikkuna palaa
         check(rule.onAllNodesWithText("Ymmärrän ja hyväksyn").fetchSemanticsNodes().isEmpty())
@@ -60,6 +61,7 @@ class DialogScreenshotTest {
     @Test fun detailDialog() {
         if (!enabled()) return
         rule.acceptDisclaimer()
+        rule.addExamplesIfEmpty()
         try {
             rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("odotus / vuosi").fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {

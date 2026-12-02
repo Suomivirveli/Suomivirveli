@@ -67,25 +67,24 @@ object HoldingsCodec {
 
 }
 
-/** Oletussalkku kuvakaappauksen perusteella. Keskihinnat = sovelluksen "Keskihinta". */
+/**
+ * Esimerkkiyhtiöt (suomalaisia pörssiyhtiöitä) – EI henkilökohtaisia tietoja eikä hankintahintoja,
+ * jotta sovelluksen voi jakaa kenelle tahansa. Uusi asennus alkaa tyhjällä salkulla.
+ */
 object DefaultPortfolio {
     val holdings = listOf(
-        Holding("nordea", "Nordea", "NDA-FI.HE", avgPrice = 9.73, inderesSlug = "Nordea"),
-        Holding("keskob", "Kesko B", "KESKOB.HE", avgPrice = 17.85, inderesSlug = "Kesko"),
-        Holding("upm", "UPM-Kymmene", "UPM.HE", avgPrice = 26.99, inderesSlug = "UPM-Kymmene"),
-        Holding("valmet", "Valmet", "VALMT.HE", avgPrice = 26.77, inderesSlug = "Valmet"),
-        Holding("sampo", "Sampo A", "SAMPO.HE", avgPrice = 7.76, inderesSlug = "Sampo"),
-        Holding("fortum", "Fortum", "FORTUM.HE", avgPrice = 14.97, inderesSlug = "Fortum"),
-        Holding("auroora", "Auroora Group", "AUROORA.HE", avgPrice = 6.54, inderesSlug = "Auroora-Group"),
-        Holding("mandatum", "Mandatum", "MANTA.HE", avgPrice = 4.83, inderesSlug = "Mandatum"),
-        Holding("nokian", "Nokian Renkaat", "TYRES.HE", avgPrice = 10.48, inderesSlug = "Nokian-Tyres"),
-        Holding("tokmanni", "Tokmanni Group", "TOKMAN.HE", avgPrice = 10.43, inderesSlug = "Tokmanni-Group"),
-        // Keskihinta ei näkynyt kuvassa; johdettu: 35,24 / (1 + 2,4393) ≈ 10,25
-        Holding("kalmar", "Kalmar", "KALMAR.HE", avgPrice = 10.25, inderesSlug = "Kalmar"),
-        Holding("olvi", "Olvi A", "OLVAS.HE", avgPrice = 29.30, inderesSlug = "Olvi"),
-        // Merkintäoikeusannin väliaikainen laji (KESKOBN0126), yhdistyy Kesko B:hen n. 4.12.2026
-        Holding("kesko-uudet", "Kesko Uudet 2026", "KESKOB.HE", avgPrice = 17.80,
-            note = "Väliaikainen osakelaji – analyysi Kesko B:n luvuilla", inderesSlug = "Kesko"),
+        Holding("nordea", "Nordea", "NDA-FI.HE", inderesSlug = "Nordea"),
+        Holding("keskob", "Kesko B", "KESKOB.HE", inderesSlug = "Kesko"),
+        Holding("upm", "UPM-Kymmene", "UPM.HE", inderesSlug = "UPM-Kymmene"),
+        Holding("valmet", "Valmet", "VALMT.HE", inderesSlug = "Valmet"),
+        Holding("sampo", "Sampo A", "SAMPO.HE", inderesSlug = "Sampo"),
+        Holding("fortum", "Fortum", "FORTUM.HE", inderesSlug = "Fortum"),
+        Holding("auroora", "Auroora Group", "AUROORA.HE", inderesSlug = "Auroora-Group"),
+        Holding("mandatum", "Mandatum", "MANTA.HE", inderesSlug = "Mandatum"),
+        Holding("nokian", "Nokian Renkaat", "TYRES.HE", inderesSlug = "Nokian-Tyres"),
+        Holding("tokmanni", "Tokmanni Group", "TOKMAN.HE", inderesSlug = "Tokmanni-Group"),
+        Holding("kalmar", "Kalmar", "KALMAR.HE", inderesSlug = "Kalmar"),
+        Holding("olvi", "Olvi A", "OLVAS.HE", inderesSlug = "Olvi"),
         Holding("ssab", "SSAB B", "SSABBH.HE", inderesSlug = "SSAB", dataSymbol = "SSAB-B.ST",
             note = "Ennusteet Tukholman listaukselta (SSAB-B.ST)"),
     )

@@ -13,3 +13,12 @@ fun AndroidComposeTestRule<*, *>.acceptDisclaimer() {
     onNodeWithText("Ymmärrän ja hyväksyn").performClick()
     waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Ymmärrän ja hyväksyn").fetchSemanticsNodes().isEmpty() }
 }
+
+/** Uusi asennus alkaa tyhjällä salkulla: lisätään esimerkkiyhtiöt testejä varten. */
+fun AndroidComposeTestRule<*, *>.addExamplesIfEmpty() {
+    waitForIdle()
+    if (onAllNodesWithText("Salkkusi on tyhjä").fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithText("Lisää esimerkkiyhtiöt").performClick()
+        waitForIdle()
+    }
+}

@@ -163,6 +163,21 @@ fun MainScreen(vm: MainViewModel) {
                     WorldScreenCard(screen, onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
                         onOpen = { detail = it; detailFromScreen = true }, onSettings = { vm.updateScreenSettings(it) })
                 }
+                if (state.holdings.isEmpty()) {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Salkkusi on tyhjä", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text("Lisää omat yhtiösi kirjoittamalla nimi tai tunnus (esim. Nordea, Kone, AAPL). " +
+                                    "Voit myös aloittaa esimerkkiyhtiöillä ja poistaa tai muokata niitä myöhemmin.", fontSize = 13.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.Button(onClick = { adding = true }) { Text("Lisää yhtiö") }
+                                    androidx.compose.material3.OutlinedButton(onClick = { vm.addExamples() }) { Text("Lisää esimerkkiyhtiöt") }
+                                }
+                            }
+                        }
+                    }
+                }
                 val warnedCount = state.analyses.count { it.risks.isNotEmpty() }
                 item {
                     Row(
@@ -239,7 +254,7 @@ fun MainScreen(vm: MainViewModel) {
     if (settings) {
         SettingsDialog(state.defaultFairPe, onDismiss = { settings = false },
             onSave = { vm.setDefaultFairPe(it); settings = false },
-            onReset = { vm.resetToDefaults(); settings = false },
+            onExamples = { vm.addExamples(); settings = false },
             onDisclaimer = { settings = false; showDisclaimer = true })
     }
     if (showDisclaimer) DisclaimerDialog(onAccept = null, onDismiss = { showDisclaimer = false })

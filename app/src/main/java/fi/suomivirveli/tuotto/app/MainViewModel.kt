@@ -176,7 +176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val d = defaults[h.id]
                 h.copy(inderesSlug = h.inderesSlug ?: d?.inderesSlug, dataSymbol = h.dataSymbol ?: d?.dataSymbol)
             }
-            ?: DefaultPortfolio.holdings
+            ?: emptyList()   // uusi asennus: tyhjä salkku (sovellus jaettavissa kenelle tahansa)
         val fairPe = prefs.getFloat(KEY_FAIR_PE, ReturnModel.DEFAULT_FAIR_PE.toFloat()).toDouble()
         _state.update { it.copy(holdings = holdings, defaultFairPe = fairPe, showWarned = prefs.getBoolean(KEY_SHOW_WARNED, true),
             disclaimerAccepted = prefs.getInt(KEY_DISCLAIMER, 0) >= Disclaimer.VERSION,
@@ -240,8 +240,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun resetToDefaults() {
-        persist(DefaultPortfolio.holdings)
+    /** Lisää esimerkkiyhtiöt (ilman hankintahintoja); jo salkussa olevia ei lisätä uudelleen. */
+    fun addExamples() {
+        val have = _state.value.holdings.map { it.symbol.uppercase() }.toSet()
+        persist(_state.value.holdings + DefaultPortfolio.holdings.filter { it.symbol.uppercase() !in have })
         refresh()
     }
 

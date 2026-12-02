@@ -19,6 +19,12 @@ Sijoittamisessa on aina riski, ettet saa sijoittamiasi rahoja takaisin.
 
 Sovellus pyytää hyväksymään lausekkeen ensimmäisellä käynnistyksellä ja uudelleen, kun sen sisältö muuttuu.
 
+## Jakaminen
+APK:n voi lähettää kenelle tahansa (sähköposti, viestisovellus, pilvikansio). Se toimii Android 8.0:ssa tai uudemmassa,
+kaikilla suoritintyypeillä. Uusi asennus alkaa **tyhjällä salkulla** (ei kenenkään henkilökohtaisia tietoja);
+aloituskortista voi lisätä omat yhtiöt tai esimerkkiyhtiöt (ilman hankintahintoja). Kaikki tiedot ja asetukset
+tallentuvat vain vastaanottajan omaan puhelimeen. Vastaanottaja hyväksyy vastuuvapauslausekkeen ensimmäisellä käynnistyksellä.
+
 ## Asennus puhelimeen
 1. GitHubissa: **Actions → Build APK → viimeisin ajo → Artifacts → `tuotto-odotus-apk`**.
 2. Pura zip ja siirrä `app-release.apk` puhelimeen, salli "Asenna tuntemattomista lähteistä".
