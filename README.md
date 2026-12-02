@@ -11,7 +11,13 @@ vaan puhdasta matematiikkaa.** Ohjelma ei anna osto-, myynti- tai pitosuosituksi
 kolmansien osapuolten (Inderes, Yahoo Finance, Cboe) tietoihin ja käyttäjän syöttämiin lukuihin, jotka
 voivat olla virheellisiä tai vanhentuneita; ennusteet eivät ole tae tulevasta tuotosta. Kaikki
 sijoituspäätökset ovat käyttäjän omalla vastuulla, eikä tekijä vastaa ohjelman käytöstä aiheutuvista
-vahingoista. Sovellus pyytää hyväksymään lausekkeen ensimmäisellä käynnistyksellä.
+vahingoista.
+
+**Ennusteet eivät koskaan korvaa jalkatyötä.** Ohjelman avulla löydät yhtiöitä ja niiden analyytikkoennusteet,
+mutta yhtiöiden tarkempi tutkiminen on sinun vastuullasi. Sijoituspäätökset teet vain sinä itse.
+Sijoittamisessa on aina riski, ettet saa sijoittamiasi rahoja takaisin.
+
+Sovellus pyytää hyväksymään lausekkeen ensimmäisellä käynnistyksellä ja uudelleen, kun sen sisältö muuttuu.
 
 ## Asennus puhelimeen
 1. GitHubissa: **Actions → Build APK → viimeisin ajo → Artifacts → `tuotto-odotus-apk`**.

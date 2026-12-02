@@ -611,7 +611,8 @@ fun MethodNote(fairPe: Double) {
                 "Data: Inderes.fi (julkiset yhtiösivut), OP (käsin), Yahoo Finance, Cboe.\n\n" +
                 "VASTUUVAPAUS: Ohjelma vain laskee tuotto-odotuksen analyytikkojen eteenpäin katsovista ennusteista " +
                 "ja järjestää yhtiöt laskennallisesti. Tämä ei ole sijoitusneuvontaa vaan puhdasta matematiikkaa. " +
-                "Sijoituspäätökset ovat omalla vastuullasi (koko teksti: Asetukset → Vastuuvapauslauseke).\n\n" +
+                "Ennusteet eivät koskaan korvaa jalkatyötä: yhtiöiden tarkempi tutkiminen on sinun vastuullasi ja sijoituspäätökset teet vain sinä itse. " +
+                "Sijoittamisessa on aina riski, ettet saa sijoittamiasi rahoja takaisin (koko teksti: Asetukset → Vastuuvapauslauseke).\n\n" +
                 "© 2026 Rauno Asp. Kaikki oikeudet pidätetään. Versio ${BuildConfig.VERSION_NAME}",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

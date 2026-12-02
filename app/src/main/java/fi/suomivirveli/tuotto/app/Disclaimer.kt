@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.sp
 
 /** Vastuuvapauslauseke. Versionumeroa nostetaan, jos tekstiä muutetaan olennaisesti (pyydetään uusi hyväksyntä). */
 object Disclaimer {
-    const val VERSION = 1
+    const val VERSION = 2   // 2: lisätty jalkatyö- ja riskikappale -> pyydetään hyväksyntä uudelleen
     const val TITLE = "Vastuuvapauslauseke"
     const val SHORT = "Ei sijoitusneuvontaa – puhdasta laskentaa analyytikkojen ennusteista."
 
@@ -31,6 +31,9 @@ object Disclaimer {
             "oleviin tietoihin ja käyttäjän itse syöttämiin lukuihin. Tiedot voivat olla virheellisiä, " +
             "puutteellisia tai vanhentuneita, ja laskentamalli on yksinkertaistus. Ennusteet eivät ole tae " +
             "tulevasta tuotosta, ja sijoittamiseen liittyy aina riski pääoman menettämisestä.",
+        "Ennusteet eivät koskaan korvaa jalkatyötä. Ohjelman avulla löydät yhtiöitä ja niiden analyytikkoennusteet, " +
+            "mutta yhtiöiden tarkempi tutkiminen on sinun vastuullasi. Sijoituspäätökset teet vain sinä itse.",
+        "Sijoittamisessa on aina riski, ettet saa sijoittamiasi rahoja takaisin.",
         "Kaikki sijoituspäätökset ja niiden seuraukset ovat käyttäjän omalla vastuulla. Ohjelman tekijä " +
             "ei vastaa mistään välittömistä tai välillisistä vahingoista, jotka aiheutuvat ohjelman tai sen " +
             "tietojen käytöstä.",
