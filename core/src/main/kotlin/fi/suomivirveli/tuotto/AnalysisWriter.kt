@@ -106,9 +106,11 @@ object AnalysisWriter {
         }
         if (balance.isNotEmpty()) out += "Tase ja kassavirta" to balance.joinToString(", ").replaceFirstChar { it.uppercase() } + "."
 
-        // Ennusteiden suunta ja luotettavuus
+        // Ennusteiden suunta
         val k2 = KeyFigures.of(a)
         val trendText = buildString {
+            val tr = EpsTrend.of(a)
+            if (tr.level != EpsTrend.Level.UNKNOWN) append("EPS-ennusteen suunta: ${tr.level.label}. ")
             k2.epsRevision90d?.let { rv ->
                 append("Ensi vuoden EPS-konsensus ${if (rv >= 0) "noussut" else "laskenut"} ${pct(rv)} 90 päivässä")
                 if (k2.revisionsUp30 != null || k2.revisionsDown30 != null) append(" (30 pv: ${k2.revisionsUp30 ?: 0} nostoa, ${k2.revisionsDown30 ?: 0} laskua)")

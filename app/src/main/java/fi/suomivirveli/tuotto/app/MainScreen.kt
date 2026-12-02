@@ -303,14 +303,18 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = nu
             Spacer(Modifier.height(8.dp))
             val kf = KeyFigures.of(a)
             val rel = fi.suomivirveli.tuotto.Reliability.of(a)
+            val tr = fi.suomivirveli.tuotto.EpsTrend.of(a)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(listOfNotNull(
-                    "Ennusteet: ${e.source}",
-                    kf.analysts?.let { "$it anal." },
-                    kf.epsRevision90d?.let { "EPS-ennuste 90 pv ${ReturnModel.pct(it)} " + if (it >= 0.02) "↑" else if (it <= -0.02) "↓" else "→" },
-                ).joinToString(" · "), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text(rel.level.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = reliabilityColor(rel.level),
+                Text(listOfNotNull("Ennusteet: ${e.source}", kf.analysts?.let { "$it anal." }).joinToString(" · "),
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Luotettavuus: ${rel.level.label}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = reliabilityColor(rel.level),
                     modifier = Modifier.background(reliabilityColor(rel.level).copy(alpha = 0.15f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+            if (tr.level != fi.suomivirveli.tuotto.EpsTrend.Level.UNKNOWN) {
+                Text(
+                    "${tr.basis} ${tr.change?.let { ReturnModel.pct(it) } ?: ""} · ${tr.level.label} ${tr.level.arrow}",
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = trendColor(tr.level),
+                )
             }
             a.estimates.forEach { est -> EstimateRow(est) }
             Spacer(Modifier.height(6.dp))
@@ -357,11 +361,21 @@ fun EstimateRow(est: AnalystEstimate) {
     }
 }
 
-/** Luotettavuustason väri. */
+/** Luotettavuuden väri. */
 fun reliabilityColor(l: fi.suomivirveli.tuotto.Reliability.Level): Color = when (l) {
     fi.suomivirveli.tuotto.Reliability.Level.HIGH -> Positive
     fi.suomivirveli.tuotto.Reliability.Level.MEDIUM -> WarnColor
     fi.suomivirveli.tuotto.Reliability.Level.LOW -> Negative
+}
+
+/** EPS-ennusteen suunnan väri. */
+fun trendColor(l: fi.suomivirveli.tuotto.EpsTrend.Level): Color = when (l) {
+    fi.suomivirveli.tuotto.EpsTrend.Level.STRONG_UP -> Color(0xFF00E676)
+    fi.suomivirveli.tuotto.EpsTrend.Level.UP -> Positive
+    fi.suomivirveli.tuotto.EpsTrend.Level.NEUTRAL -> Color(0xFFB0B0B0)
+    fi.suomivirveli.tuotto.EpsTrend.Level.DOWN -> WarnColor
+    fi.suomivirveli.tuotto.EpsTrend.Level.STRONG_DOWN -> Negative
+    fi.suomivirveli.tuotto.EpsTrend.Level.UNKNOWN -> Color(0xFF808080)
 }
 
 /** Järjestysvalinta. Tuotto-odotus näkyy korteissa aina. */

@@ -4,8 +4,7 @@ package fi.suomivirveli.tuotto
 import java.time.LocalDate
 
 /**
- * Tuotto-odotuksen luotettavuus. Taso määräytyy EPS-ennusteen suunnasta (laskee = Matala, nousee = Korkea);
- * muut tekijät (lähteet, analyytikot, ennusteiden ikä, lähteiden ero) näkyvät perusteluissa.
+ * Tuotto-odotuksen luotettavuus: kuinka vankalla pohjalla ennusteet ovat.
  * Pisteet: lähteiden määrä ja laatu, analyytikkomäärä, ennusteiden ikä, lähteiden keskinäinen ero,
  * mallin rajaukset (kasvu katossa) ja ennusteiden suunta. Ei sijoitussuositus – kertoo datan pohjasta.
  */
@@ -50,27 +49,13 @@ data class Reliability(val level: Level, val score: Int, val reasons: List<Strin
             // Mallin rajaus: kasvu katossa -> ennuste nojaa poikkeuksellisen suureen kasvuun
             if ((a.expected.growthPart ?: 0.0) >= 0.15 - 1e-9) { s -= 1; minus += "kasvuoletus mallin ylärajalla (15 %)" }
             // Ennusteiden suunta
+            f?.epsRevision90d?.let { rv ->
+                if (rv <= -0.10) { s -= 1; minus += "ennusteita laskettu ${ReturnModel.pct(rv)} / 90 pv" }
+                else if (rv >= 0.05) plus += "ennusteita nostettu ${ReturnModel.pct(rv)} / 90 pv"
+            }
             if (a.expected.total == null) { s -= 2; minus += "tuotto-odotusta ei voitu laskea" }
 
-            // TASO = EPS-ennusteen suunta (käyttäjän sääntö): ennuste laskee -> Matala, nousee -> Korkea.
-            // 1) Yahoon ensi vuoden EPS-konsensus nyt vs. 90 pv sitten
-            // 2) varalla ennusteiden polku: ensi vuoden EPS vs. kuluvan vuoden EPS (Inderes/OP/Yahoo)
-            // 3) vasta jos kumpaakaan ei ole: muiden tekijöiden pisteet
-            val rv = f?.epsRevision90d
-            val y = today.year
-            val epsThis = a.estimates.firstNotNullOfOrNull { it.eps[y] }
-            val epsNext = a.estimates.firstNotNullOfOrNull { it.eps[y + 1] }
-            val path = if (epsThis != null && epsNext != null && epsThis > 0) epsNext / epsThis - 1
-                else if (f?.forwardEps != null && f.trailingEps != null && f.trailingEps > 0) f.forwardEps / f.trailingEps - 1 else null
-            val level = when {
-                rv != null && rv < 0 -> { minus.add(0, "EPS-ennuste laskenut ${ReturnModel.pct(rv)} / 90 pv → Matala"); Level.LOW }
-                rv != null && rv > 0 -> { plus.add(0, "EPS-ennuste noussut ${ReturnModel.pct(rv)} / 90 pv → Korkea"); Level.HIGH }
-                path != null && path < 0 -> { minus.add(0, "EPS ennusteissa laskee ${ReturnModel.pct(path)} ensi vuonna → Matala"); Level.LOW }
-                path != null && path > 0 -> { plus.add(0, "EPS ennusteissa nousee ${ReturnModel.pct(path)} ensi vuonna → Korkea"); Level.HIGH }
-                s >= 3 -> Level.HIGH
-                s >= 1 -> Level.MEDIUM
-                else -> Level.LOW
-            }
+            val level = when { s >= 3 -> Level.HIGH; s >= 1 -> Level.MEDIUM; else -> Level.LOW }
             return Reliability(level, s, minus.map { "– $it" } + plus.map { "+ $it" })
         }
     }

@@ -266,7 +266,10 @@ fun WorldScreenCard(
                                     k.ebitMargin?.let { "EBIT ${ReturnModel.fmt1(it * 100)} %" },
                                 ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val rel = fi.suomivirveli.tuotto.Reliability.of(a)
-                                Text("Luotettavuus: ${rel.level.label}", fontSize = 11.sp, color = reliabilityColor(rel.level))
+                                val tr = fi.suomivirveli.tuotto.EpsTrend.of(a)
+                                Text(listOfNotNull("Luotettavuus: ${rel.level.label}",
+                                    tr.level.takeIf { it != fi.suomivirveli.tuotto.EpsTrend.Level.UNKNOWN }?.let { "EPS-ennuste: ${it.label}" }).joinToString(" · "),
+                                    fontSize = 11.sp, color = reliabilityColor(rel.level))
                                 fi.suomivirveli.tuotto.Ranking.note(r, st.sortMode)?.let {
                                     Text("▲ $it", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                 }
