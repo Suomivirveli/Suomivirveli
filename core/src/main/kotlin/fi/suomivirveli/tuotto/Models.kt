@@ -144,8 +144,10 @@ data class Fundamentals(
     val revenueEstimateThisYear: Double? = null,
     val revenueEstimateNextYear: Double? = null,
     val revenueAnalysts: Int? = null,
-    /** Yahoon ennusteiden valuutta (epsTrendCurrency). */
+    /** Yahoon EPS-ennusteiden valuutta (epsTrendCurrency). */
     val estimateCurrency: String? = null,
+    /** Yahoon liikevaihtoennusteiden valuutta (revenueEstimate.revenueCurrency) – voi poiketa EPS:n valuutasta (Petrobras: EPS USD, liikevaihto BRL). */
+    val revenueCurrency: String? = null,
 ) {
     /** EPS-ennusteen (+1y) muutos 90 päivässä, desimaali. */
     val epsRevision90d: Double? get() =

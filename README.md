@@ -85,7 +85,7 @@ Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa:
 | P/E 12 kk | aikapainotettu ennuste-EPS |
 | EPS 12 kk | sama aikapainotettu ennuste kuin mallissa → Yahoo forward EPS → kurssi / P/E |
 | PEG | P/E 12 kk / analyytikoiden EPS-kasvu % (Inderes 3 v → Yahoo +1 v); vain positiivisella kasvulla |
-| Liikevaihto + kasvu | Inderesin ennustevuosi → Yahoo 12 kk (raportointivaluutassa) |
+| Liikevaihto + kasvu | Inderesin ennustevuosi → Yahoon liikevaihtoennuste → toteutunut 12 kk; aina liikevaihdon omassa valuutassa (esim. Petrobras BRL, vaikka kurssi ja EPS ovat USD) |
 | EBIT-% | Inderesin oikaistu EBIT / liikevaihto → Yahoo liikevoittomarginaali |
 
 ## Järjestys

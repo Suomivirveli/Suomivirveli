@@ -160,3 +160,22 @@ class DividendPerShareTest {
         assertEquals(0.5, k.payout!!, 1e-9)
     }
 }
+
+
+class RevenueCurrencyTest {
+    @Test fun petrobrasRevenueInBrlNotUsd() {
+        // PBR (NYSE): kurssi ja EPS-ennuste USD, mutta liikevaihtoennuste BRL
+        val body = """{"quoteSummary":{"result":[{"price":{"regularMarketPrice":{"raw":16.89},"currency":"USD"},
+          "financialData":{"financialCurrency":"BRL","totalRevenue":{"raw":5.8994E11}},
+          "earningsTrend":{"trend":[
+            {"period":"0y","revenueEstimate":{"avg":{"raw":6.7069E11},"revenueCurrency":"BRL"}},
+            {"period":"+1y","epsTrend":{"current":{"raw":4.11},"epsTrendCurrency":"USD"},
+             "revenueEstimate":{"avg":{"raw":6.5207E11},"revenueCurrency":"BRL"}}]}}]}}"""
+        val f = YahooClient().parseQuoteSummary("PBR", body)!!
+        assertEquals("BRL", f.revenueCurrency)
+        assertEquals("USD", f.estimateCurrency)
+        val k = KeyFigures.of(ReturnModel.analyze(Holding("p", "Petrobras", "PBR"), f.copy(forwardPe = 4.1)), java.time.LocalDate.of(2026, 12, 2))
+        assertEquals("BRL", k.revenueCurrency)
+        assertEquals("652,1 mrd BRL", KeyFigures.money(k.revenue!!, k.revenueCurrency))
+    }
+}

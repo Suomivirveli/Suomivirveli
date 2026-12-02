@@ -403,6 +403,8 @@ class YahooClient(client: OkHttpClient? = null) {
             revenueEstimateNextYear = nextYear?.get("revenueEstimate").obj?.get("avg").raw?.takeIf { it > 0 },
             revenueAnalysts = nextYear?.get("revenueEstimate").obj?.get("numberOfAnalysts").raw?.toInt()?.takeIf { it > 0 },
             estimateCurrency = epsTrend?.get("epsTrendCurrency").str,
+            revenueCurrency = (nextYear?.get("revenueEstimate").obj?.get("revenueCurrency")
+                ?: thisYear?.get("revenueEstimate").obj?.get("revenueCurrency")).str,
             operatingMargins = fd?.get("operatingMargins").raw,
         )
     }

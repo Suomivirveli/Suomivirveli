@@ -78,7 +78,13 @@ data class KeyFigures(
             } else null
             val yRev = when (yYear) { today.year + 1 -> f?.revenueEstimateNextYear; today.year -> f?.revenueEstimateThisYear; else -> null }
             val revenue = year?.let { rev.revenue[it] } ?: yRev ?: f?.totalRevenue
-            val revCur = if (year != null) rev.reportCurrency else f?.estimateCurrency ?: f?.financialCurrency ?: f?.currency
+            // Valuutta: Inderes = raportointivaluutta; Yahoon ennuste = sen oma liikevaihtovaluutta (EI EPS:n valuutta);
+            // toteutunut liikevaihto = tilinpäätösvaluutta
+            val revCur = when {
+                year != null -> rev.reportCurrency
+                yRev != null -> f?.revenueCurrency ?: f?.financialCurrency ?: f?.currency
+                else -> f?.financialCurrency ?: f?.currency
+            }
             val revGrowth = year?.let { y -> rev.revenue[y - 1]?.takeIf { it > 0 }?.let { prev -> rev.revenue[y]!! / prev - 1 } }
                 ?: if (yYear == today.year + 1 && f?.revenueEstimateThisYear != null && f.revenueEstimateThisYear > 0 && yRev != null) yRev / f.revenueEstimateThisYear - 1 else null
                 ?: f?.revenueGrowth
