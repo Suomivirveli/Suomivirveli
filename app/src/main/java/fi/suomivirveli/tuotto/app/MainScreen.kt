@@ -84,6 +84,10 @@ fun MainScreen(vm: MainViewModel) {
     var alertScreaming by remember { mutableStateOf(VixAlerts.screamingEnabled(context)) }
     var alertBuy by remember { mutableStateOf(VixAlerts.buyEnabled(context)) }
     var bgAllowed by remember { mutableStateOf(VixAlerts.backgroundAllowed(context)) }
+    // Sovelluksen hakema VIX ohjaa myös taustatarkistuksen tiheyttä
+    androidx.compose.runtime.LaunchedEffect(state.vix?.current, alertScreaming, alertBuy) {
+        state.vix?.current?.let { v -> VixAlerts.rememberVix(context, v); VixAlerts.scheduleNext(context, v) }
+    }
     // Tila päivitetään, kun käyttäjä palaa asetuksista sovellukseen
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         bgAllowed = VixAlerts.backgroundAllowed(context)
@@ -496,7 +500,7 @@ fun VixCard(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("VIX – pelkoindeksi (tankkausajankohta)", fontWeight = FontWeight.Bold)
-            if (alertScreaming != null) VixAlertSettings(alertScreaming, alertBuy, onAlerts, onTest, backgroundAllowed, onAllowBackground)
+            if (alertScreaming != null) VixAlertSettings(alertScreaming, alertBuy, onAlerts, onTest, backgroundAllowed, onAllowBackground, v?.current)
             if (v == null) {
                 Text(error?.let { "VIX-haku epäonnistui: $it" } ?: "Haetaan…", fontSize = 13.sp)
                 return@Column
@@ -542,7 +546,7 @@ fun VixCard(
 @Composable
 private fun VixAlertSettings(
     screaming: Boolean, buy: Boolean, onAlerts: (Boolean, Boolean) -> Unit, onTest: () -> Unit,
-    backgroundAllowed: Boolean, onAllowBackground: () -> Unit,
+    backgroundAllowed: Boolean, onAllowBackground: () -> Unit, vixNow: Double? = null,
 ) {
     Column(Modifier.padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -556,7 +560,9 @@ private fun VixAlertSettings(
             Text("🔔 Hälytys VIX ≥ 30 – OSTA", fontSize = 13.sp, modifier = Modifier.weight(1f))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Tarkistus tunnin välein myös sovelluksen ollessa kiinni.", fontSize = 11.sp,
+            Text("Tarkistus myös sovelluksen ollessa kiinni, nyt välein " +
+                fi.suomivirveli.tuotto.VixAlert.intervalText(fi.suomivirveli.tuotto.VixAlert.nextCheckMinutes(vixNow, buy, screaming)) +
+                ". Väli tihenee 5 minuuttiin VIX:n lähestyessä rajaa.", fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             androidx.compose.material3.TextButton(onClick = onTest) { Text("Testaa ilmoitus", fontSize = 12.sp) }
         }

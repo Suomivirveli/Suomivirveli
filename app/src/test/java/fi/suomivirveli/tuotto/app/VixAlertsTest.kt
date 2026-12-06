@@ -86,3 +86,34 @@ class BackgroundPermissionTest {
         assertTrue(VixAlerts.backgroundAllowed(app))
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class VixScheduleTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+
+    @Test fun nextCheckIsEnqueuedWithAdaptiveInterval() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val wm = androidx.work.WorkManager.getInstance(app)
+        VixAlerts.setEnabled(app, screaming = true, buy = true)
+
+        assertEquals(5, VixAlerts.scheduleNext(app, 28.0))              // lähellä OSTA-rajaa
+        val infos = wm.getWorkInfosForUniqueWork("vix_alert_next").get()
+        assertEquals(1, infos.size)
+        assertEquals(androidx.work.WorkInfo.State.ENQUEUED, infos[0].state)
+        assertEquals(5 * 60_000L, infos[0].initialDelayMillis)
+        assertEquals(5, VixAlerts.currentIntervalMinutes(app))
+
+        assertEquals(60, VixAlerts.scheduleNext(app, 14.0))             // rauhallinen -> korvataan 60 min ketjulla
+        val again = wm.getWorkInfosForUniqueWork("vix_alert_next").get().filter { it.state == androidx.work.WorkInfo.State.ENQUEUED }
+        assertEquals(1, again.size)
+        assertEquals(60 * 60_000L, again[0].initialDelayMillis)
+
+        // varmistustarkistus (tunnin välein) on myös ajastettu
+        VixAlerts.schedule(app)
+        assertTrue(wm.getWorkInfosForUniqueWork("vix_alert_check").get().any { it.state == androidx.work.WorkInfo.State.ENQUEUED })
+
+        VixAlerts.setEnabled(app, screaming = false, buy = false)      // hälytykset pois -> molemmat peruttu
+        assertTrue(wm.getWorkInfosForUniqueWork("vix_alert_next").get().none { it.state == androidx.work.WorkInfo.State.ENQUEUED })
+    }
+}

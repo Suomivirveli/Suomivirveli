@@ -127,6 +127,11 @@ ja enintään kerran päivässä tason pysyessä. Kun VIX laskee alle rajan, seu
 Sovelluksen yläosaan tulee näkyvä banneri. *Testaa ilmoitus* -painikkeella voi varmistaa, että ilmoitukset
 toimivat (Android 13+ kysyy ilmoitusluvan).
 
+**Tarkistusväli tihenee VIX:n lähestyessä rajaa:** 60 min (rauhallinen) → 15 min (VIX ≥ 25 tai alle 10 pistettä
+päällä olevasta rajasta) → **5 min** (enintään 3 pistettä alle rajan: 27–30 OSTA, 47–50 HUUTAVA OSTA). Androidin
+toistuvan taustatyön minimi on 15 min, joten tiheä tarkistus tehdään itseään ajastavalla ketjulla; tunnin välein
+toistuva tarkistus on varalla. Android voi silti viivästyttää töitä virransäästötilassa (ks. taustatoiminta).
+
 **Taustatoiminta:** jotta virransäästö ei viivästytä taustatarkistusta, sovellus pyytää ensimmäisellä
 käynnistyksellä (ilmoitusluvan jälkeen) lupaa ohittaa akun optimointi (Androidin oma kysely). VIX-kortissa näkyy
 tila "Taustatoiminta: sallittu ✓" tai *Salli taustatoiminta* -painike. Joidenkin valmistajien (esim. Xiaomi,

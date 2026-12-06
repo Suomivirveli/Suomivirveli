@@ -44,13 +44,48 @@ object VixAlerts {
     }
 
     /** Ajastaa tunnin välein toistuvan tarkistuksen (tai peruu, jos hälytykset pois). */
+    private const val WORK_NEXT = "vix_alert_next"
+    private const val KEY_INTERVAL = "alert_interval_min"
+    private const val KEY_LAST_VIX = "alert_last_vix"
+
+    /**
+     * Ajastus: (1) tunnin välein toistuva varmistustarkistus ja (2) itseään ajastava ketju, jonka väli
+     * tihenee VIX:n lähestyessä hälytysrajaa (60 / 15 / 5 min). Android ei salli alle 15 min toistuvaa työtä,
+     * joten tiheä tarkistus tehdään kertaluonteisilla töillä, jotka ajastavat seuraavan.
+     */
     fun schedule(c: Context) {
         val wm = runCatching { WorkManager.getInstance(c) }.getOrElse { return } // ei kaadeta käynnistystä
-        if (!screamingEnabled(c) && !buyEnabled(c)) { wm.cancelUniqueWork(WORK); return }
+        if (!screamingEnabled(c) && !buyEnabled(c)) { wm.cancelUniqueWork(WORK); wm.cancelUniqueWork(WORK_NEXT); return }
         val req = PeriodicWorkRequestBuilder<VixAlertWorker>(1, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+        scheduleNext(c, lastVix(c))
+    }
+
+    /** Ajastaa seuraavan tarkistuksen VIX-tason mukaan. Palauttaa välin minuutteina. */
+    fun scheduleNext(c: Context, vix: Double?): Int {
+        val min = VixAlert.nextCheckMinutes(vix, buyEnabled(c), screamingEnabled(c))
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_INTERVAL, min).apply()
+        val wm = runCatching { WorkManager.getInstance(c) }.getOrElse { return min }
+        if (!screamingEnabled(c) && !buyEnabled(c)) { wm.cancelUniqueWork(WORK_NEXT); return min }
+        val next = androidx.work.OneTimeWorkRequestBuilder<VixAlertWorker>()
+            .setInitialDelay(min.toLong(), TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        wm.enqueueUniqueWork(WORK_NEXT, androidx.work.ExistingWorkPolicy.REPLACE, next)
+        return min
+    }
+
+    fun currentIntervalMinutes(c: Context): Int =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_INTERVAL,
+            VixAlert.nextCheckMinutes(lastVix(c), buyEnabled(c), screamingEnabled(c)))
+
+    fun lastVix(c: Context): Double? =
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getFloat(KEY_LAST_VIX, -1f).toDouble().takeIf { it > 0 }
+
+    fun rememberVix(c: Context, vix: Double) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat(KEY_LAST_VIX, vix.toFloat()).apply()
     }
 
     /** Onko sovellus vapautettu akun optimoinnista (taustatarkistus ei viivästy virransäästön takia). */
@@ -148,8 +183,15 @@ class VixAlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val vix = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { YahooClient().vix().current }.getOrNull()
-        } ?: return Result.retry()
+        }
+        if (vix == null) {
+            VixAlerts.scheduleNext(applicationContext, null)   // ei dataa -> uusi yritys 15 min päästä
+            return Result.success()
+        }
+        VixAlerts.rememberVix(applicationContext, vix)
         VixAlerts.check(applicationContext, vix)
+        // Seuraava tarkistus: tiheämpi, kun VIX lähestyy hälytysrajaa
+        VixAlerts.scheduleNext(applicationContext, vix)
         return Result.success()
     }
 }

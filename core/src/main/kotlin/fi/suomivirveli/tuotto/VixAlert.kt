@@ -41,6 +41,30 @@ object VixAlert {
         return null
     }
 
+    /**
+     * Seuraavan tarkistuksen väli minuutteina – tiheämpi, kun VIX lähestyy päällä olevaa hälytysrajaa:
+     *  - lähellä rajaa (enintään 3 pistettä alle: 27–30 OSTA, 47–50 HUUTAVA OSTA) -> 5 min
+     *  - kohonnut (VIX ≥ 25 tai alle 10 pistettä rajasta)                          -> 15 min
+     *  - muuten                                                                        -> 60 min
+     */
+    fun nextCheckMinutes(vix: Double?, buyEnabled: Boolean, screamingEnabled: Boolean): Int {
+        if (vix == null) return 15                         // ei tietoa -> yritetään pian uudelleen
+        val limits = listOfNotNull(30.0.takeIf { buyEnabled }, 50.0.takeIf { screamingEnabled })
+        if (limits.isEmpty()) return 60
+        val gaps = limits.map { it - vix }.filter { it > 0 }   // matka rajoihin, joita ei vielä ylitetty
+        return when {
+            gaps.any { it <= 3.0 } -> 5
+            vix >= 25 || gaps.any { it <= 10.0 } -> 15
+            else -> 60
+        }
+    }
+
+    fun intervalText(min: Int): String = when (min) {
+        5 -> "5 min (VIX lähellä hälytysrajaa)"
+        15 -> "15 min (VIX kohonnut)"
+        else -> "60 min"
+    }
+
     fun message(level: Level, vix: Double): String = when (level) {
         Level.SCREAMING -> "VIX ${ReturnModel.fmt1(vix)} – äärimmäinen paniikki. HUUTAVA OSTA: tankkaa reilusti."
         Level.BUY -> "VIX ${ReturnModel.fmt1(vix)} – paniikki. OSTA: historiallisesti hyvä tankkaushetki."
