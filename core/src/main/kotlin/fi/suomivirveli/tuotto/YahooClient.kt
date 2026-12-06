@@ -172,6 +172,9 @@ class YahooClient(client: OkHttpClient? = null) {
         return parseChart(body) ?: error("Kurssidataa ei löytynyt ($symbol)")
     }
 
+    /** Helsingin pörssin (OMXH25) 30 pv toteutunut volatiliteetti Yahoon päivädatasta. */
+    fun helsinkiVolatility(): MarketVolatility? = runCatching { chart("^OMXH25", "2y") }.getOrNull()?.let { MarketVolatility.of(it.closes) }
+
     /** VIX: ensisijaisesti Yahoo, varalla Cboen virallinen päivädata (CSV). */
     private val fxCache = java.util.concurrent.ConcurrentHashMap<String, Double>()
 

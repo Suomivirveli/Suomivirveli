@@ -60,5 +60,7 @@ class PortfolioService(
         else -> null
     }
 
+    suspend fun helsinkiVolatility(): MarketVolatility? = withContext(Dispatchers.IO) { yahoo.helsinkiVolatility() }
+
     suspend fun vix(): VixInfo = withContext(Dispatchers.IO) { yahoo.vix() }
 }

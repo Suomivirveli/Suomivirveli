@@ -163,6 +163,7 @@ fun MainScreen(vm: MainViewModel) {
                             }
                         })
                 }
+                state.helsinkiVol?.let { hv -> item { HelsinkiVolCard(hv) } }
                 item {
                     WorldScreenCard(screen, onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
                         onOpen = { detail = it; detailFromScreen = true }, onSettings = { vm.updateScreenSettings(it) })
@@ -576,6 +577,44 @@ private fun VixAlertSettings(
                     androidx.compose.material3.TextButton(onClick = onAllowBackground) { Text("Salli taustatoiminta", fontSize = 12.sp) }
                 }
             }
+        }
+    }
+}
+
+/** Helsingin pörssin toteutunut heilunta (OMXH25) – paikallinen täydennys VIX:lle. */
+@Composable
+fun HelsinkiVolCard(hv: fi.suomivirveli.tuotto.MarketVolatility) {
+    // Samat rajat, sanat ja värit kuin VIX-kortissa
+    val color = when (hv.level) {
+        VixZone.CALM -> Color(0xFF7FA7D9)
+        VixZone.NORMAL -> Color(0xFFB0B0B0)
+        VixZone.ELEVATED -> WarnColor
+        VixZone.PANIC -> Positive
+        VixZone.EXTREME -> Color(0xFF00E676)
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Helsingin pörssin heilunta (OMXH25)", fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(ReturnModel.fmt2(hv.currentPct), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(hv.level.label, color = color, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("1 v keskiarvo", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(ReturnModel.fmt1(hv.average1y * 100), fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Sparkline(hv.history.map { it * 100 }, color, Modifier.fillMaxWidth().height(44.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(hv.level.advice, fontSize = 13.sp)
+            Text("Heilunta suurempaa kuin ${ReturnModel.pct0(hv.percentile1y)} vuoden päivistä. " +
+                "30 päivän toteutunut volatiliteetti vuositasolla (OMXH25 ${ReturnModel.fmt1(hv.indexLast)}) – kertoo jo tapahtuneesta " +
+                "heilunnasta, ei markkinan odotusta kuten VIX. Helsingille ei ole julkista VIX-tyyppistä indeksiä.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Rajat: <15 tyyni · 15–20 normaali · 20–30 kohonnut · ≥30 OSTA · ≥50 HUUTAVA OSTA",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

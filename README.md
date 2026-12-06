@@ -96,6 +96,13 @@ sijojen keskiarvo (puuttuva tai negatiivinen luku = huonoin sija; tasapelissä t
 Maailmanhaussa sama valinta on hakuasetuksissa ja se myös valitsee, mitkä yhtiöt näytetään
 (esim. maailman korkeimmat osinkotuotot ilman riskivaroituksia). Valinnat tallentuvat.
 
+## Helsingin pörssin heilunta (OMXH25)
+VIX-kortin alla: OMXH25:n **30 päivän toteutunut volatiliteetti** vuositasolla (21 kaupankäyntipäivän log-tuottojen
+keskihajonta × √252, Yahoon päivädatasta), vuoden keskiarvo ja vertailu vuoden päiviin.
+Rajat ja sanat ovat samat kuin VIX:llä: < 15 tyyni · 15–20 normaali · 20–30 kohonnut · ≥ 30 OSTA · ≥ 50 HUUTAVA OSTA.
+Mittari katsoo **taaksepäin** – se ei ole VIX:n kaltainen markkinan odotus. Helsingille ei ole julkisesti saatavilla
+VIX-tyyppistä (optioihin perustuvaa) indeksiä; VIX kertoo globaalista, tämä paikallisesta riskitasosta.
+
 ## Ennusteiden suunta
 - **Ennusteiden suunta (Yahoo earningsTrend):** ensi vuoden EPS-konsensus nyt vs. 90 päivää sitten sekä
   nostojen/laskujen määrä 30 päivässä. Kortissa "EPS-ennuste 90 pv +x % ↑/↓". Riskivaroitus, jos ennustetta on

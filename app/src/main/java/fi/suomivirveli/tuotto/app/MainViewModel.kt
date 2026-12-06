@@ -34,6 +34,8 @@ data class UiState(
     val holdings: List<Holding> = emptyList(),
     val analyses: List<Analysis> = emptyList(),
     val vix: VixInfo? = null,
+    /** Helsingin pörssin (OMXH25) 30 pv toteutunut volatiliteetti. */
+    val helsinkiVol: fi.suomivirveli.tuotto.MarketVolatility? = null,
     val vixError: String? = null,
     val loading: Boolean = false,
     val updatedAt: String? = null,
@@ -193,11 +195,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             val s = _state.value
             val vixResult = runCatching { service.vix() }
+            val hVol = runCatching { service.helsinkiVolatility() }.getOrNull()
             val analyses = runCatching { service.analyzeAll(s.holdings, s.defaultFairPe) }.getOrElse { emptyList() }
             _state.update {
                 it.copy(
                     analyses = analyses,
                     vix = vixResult.getOrNull() ?: it.vix,
+                    helsinkiVol = hVol ?: it.helsinkiVol,
                     vixError = vixResult.exceptionOrNull()?.message,
                     loading = false,
                     updatedAt = SimpleDateFormat("d.M.yyyy HH:mm", Locale("fi", "FI")).format(Date()),

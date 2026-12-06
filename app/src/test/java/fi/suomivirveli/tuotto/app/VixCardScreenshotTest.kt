@@ -25,7 +25,7 @@ import kotlin.math.sin
 /** VIX-kortti synteettisillä lukemilla 35 (OSTA) ja 55 (HUUTAVA OSTA). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w400dp-h1100dp-night-xhdpi")
+@Config(sdk = [34], qualifiers = "w400dp-h1500dp-night-xhdpi")
 class VixCardScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -38,6 +38,8 @@ class VixCardScreenshotTest {
         rule.setContent {
             TuottoTheme {
                 Column(Modifier.background(MaterialTheme.colorScheme.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HelsinkiVolCard(fi.suomivirveli.tuotto.MarketVolatility.of(
+                        List(300) { 6000.0 * kotlin.math.exp(0.008 * kotlin.math.sin(it / 2.0) + it * 0.0002) })!!)
                     VixBuyBanner(v55)
                     VixCard(v55, null, alertScreaming = true, alertBuy = false, backgroundAllowed = false)
                     KeyFiguresRow(fi.suomivirveli.tuotto.KeyFigures(0.043, 1.77, 0.15, true, 10.6))
