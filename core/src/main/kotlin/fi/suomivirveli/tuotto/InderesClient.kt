@@ -93,6 +93,8 @@ class InderesClient(client: OkHttpClient? = null) {
             ebit = ebit.toSortedMap(),
             reportCurrency = inst["estimateData"].obj?.get("reportingCurrency").str
                 ?: inst["estimateData"].obj?.get("researchCurrency").str ?: currency,
+            sectorName = company["sector"].obj?.get("sectorname").str,
+            industryName = company["sector"].obj?.get("industry").str,
         )
     }
 

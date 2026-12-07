@@ -295,6 +295,7 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = nu
                     val px = a.quotePrice?.let { "${ReturnModel.fmt2(it)} ${a.quoteCurrency ?: ""}" }
                         ?: f?.price?.let { "${ReturnModel.fmt2(it)} ${f?.currency ?: ""}" } ?: "–"
                     Text("${a.holding.symbol} · $px", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    fi.suomivirveli.tuotto.Industry.of(a)?.let { Text("🏭 $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (note != null) Text("▲ $note", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 }
                 Column(horizontalAlignment = Alignment.End) {

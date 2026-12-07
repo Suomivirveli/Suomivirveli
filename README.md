@@ -74,6 +74,10 @@ Inderesin liiketoimintariski 4/4.
 - *Pankit:* omavaraisuus (oma pääoma / tase) < 4 % (vipu > 25x). *Vakuuttajat:* omavaraisuus < 5 %.
 Rahoitusyhtiöiden tase haetaan Yahoon taseaikasarjasta. Maailman parhaiden listalle pääsee vain, jos nämä tiedot löytyvät.
 
+## Toimiala
+Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa näkyy toimiala suomeksi (esim. 🏭 Teollisuus · Raskaat koneet).
+Lähde: Yahoon sektori ja toimiala, varalla Inderesin luokitus. Tuntematon nimi näytetään alkuperäisenä.
+
 ## Tunnusluvut
 Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa:
 

@@ -80,6 +80,9 @@ data class AnalystEstimate(
     val ebit: Map<Int, Double> = emptyMap(),
     /** Raportointivaluutta liikevaihdolle ja EBIT:lle (ei muunneta). */
     val reportCurrency: String? = null,
+    /** Inderesin toimialaluokitus (ICB, englanniksi). */
+    val sectorName: String? = null,
+    val industryName: String? = null,
 )
 
 /** Yahoo Financesta haetut, pääosin eteenpäin katsovat tunnusluvut. Kaikki voivat puuttua. */

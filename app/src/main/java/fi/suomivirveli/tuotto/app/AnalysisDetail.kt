@@ -58,6 +58,7 @@ fun AnalysisDetailDialog(a: Analysis, onDismiss: () -> Unit, onEdit: (() -> Unit
                 val f = a.fundamentals
                 val px = (a.quotePrice ?: f?.price)?.let { " · ${ReturnModel.fmt2(it)} ${a.quoteCurrency ?: f?.currency ?: ""}" } ?: ""
                 Text("${a.holding.symbol}$px", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                fi.suomivirveli.tuotto.Industry.of(a)?.let { Text("🏭 $it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(a.expected.total?.let { ReturnModel.pct(it) + " / vuosi" } ?: "Tuotto-odotus n/a",
                     color = returnColor(a.expected.total), fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
@@ -255,6 +256,7 @@ fun WorldScreenCard(
                                 Text("${a.holding.symbol} · ${a.holding.note ?: ""}" +
                                     (if (a.estimates.isNotEmpty()) " · Inderes" else n?.let { " · $it anal." } ?: ""),
                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                fi.suomivirveli.tuotto.Industry.of(a)?.let { Text("🏭 $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 val k = fi.suomivirveli.tuotto.KeyFigures.of(a)
                                 Text(listOfNotNull(
                                     k.dividendYield?.let { "osinko ${ReturnModel.fmt1(it * 100)} %" + (k.dps?.let { d -> " / ${ReturnModel.fmt2(d)}" } ?: "") },

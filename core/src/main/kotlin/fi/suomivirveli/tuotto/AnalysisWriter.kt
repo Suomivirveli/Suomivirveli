@@ -14,6 +14,7 @@ object AnalysisWriter {
 
         out += "Tuotto-odotus" to (e.total?.let {
             buildString {
+                Industry.of(a)?.let { ind -> append("Toimiala: $ind. ") }
                 append("Arvioitu vuosituotto noin 5 vuoden aikavälillä on ${pct(it)}. ")
                 append("Se muodostuu osinkotuotosta ${e.dividendPart?.let(::pct) ?: "–"}, tuloskasvusta ${e.growthPart?.let(::pct) ?: "–"} ")
                 append("ja arvostuskertoimen muutoksesta ${e.valuationPart?.let(::pct) ?: "–"}")
