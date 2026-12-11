@@ -50,10 +50,12 @@ class PortfolioService(
                 val quote = if (h.dataSymbol != null) quotes[h.symbol.uppercase()] else null
                 ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, err, ests, quote = quote)
             }
-            // Osinkoaikataulu jokaiselle (oma Yahoo-haku per yhtiö)
+            // Osinkoaikataulu: Inderesin kalenteri (irtoamis- ja maksupäivät), muuten Yahoo (vain irtoaminen)
+            val cal = runCatching { inderes.dividendCalendar() }.getOrDefault(emptyMap())
             val sched = coroutineScope {
                 list.map { it.holding.dataSymbol ?: it.holding.symbol }.distinct().map { sym ->
-                    async { gate.withPermit { sym to runCatching { yahoo.dividendSchedule(sym) }.getOrNull() } }
+                    async { gate.withPermit { sym to (cal[sym.uppercase()]?.let { DividendSchedule.fromEvents(it) }
+                        ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()) } }
                 }.awaitAll().toMap()
             }
             ReturnModel.sort(list.map { a -> a.copy(dividendSchedule = sched[a.holding.dataSymbol ?: a.holding.symbol]) })

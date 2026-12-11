@@ -137,6 +137,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putString("scr_rel", s.minReliability?.name ?: "ALL")
             .putString("scr_divm", s.divMonths.sorted().joinToString(","))
             .putInt("scr_divf", s.divPerYear ?: 0)
+            .putBoolean("scr_divpay", s.divByPayment)
             .apply()
     }
 
@@ -153,6 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             sortMode = runCatching { fi.suomivirveli.tuotto.SortMode.valueOf(prefs.getString("scr_sort", "EXPECTED")!!) }.getOrDefault(d.sortMode),
             divMonths = prefs.getString("scr_divm", "")!!.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet(),
             divPerYear = prefs.getInt("scr_divf", 0).takeIf { it > 0 },
+            divByPayment = prefs.getBoolean("scr_divpay", false),
             minReliability = prefs.getString("scr_rel", null).let { v ->
                 if (v == "ALL") null else runCatching { fi.suomivirveli.tuotto.Reliability.Level.valueOf(v!!) }.getOrDefault(d.minReliability)
             },

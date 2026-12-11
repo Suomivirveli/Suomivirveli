@@ -39,8 +39,10 @@ data class ScreenSettings(
     val sortMode: SortMode = SortMode.EXPECTED,
     /** Vähimmäisluotettavuus (null = kaikki). Oletus: vähintään kohtalainen. */
     val minReliability: Reliability.Level? = Reliability.Level.MEDIUM,
-    /** Osingon irtoamiskuukaudet (1–12); tyhjä = mikä tahansa. */
+    /** Osinkokuukaudet (1–12); tyhjä = mikä tahansa. Irtoamis- tai maksukuukausi, ks. [divByPayment]. */
     val divMonths: Set<Int> = emptySet(),
+    /** true = [divMonths] tarkoittaa maksukuukautta (tiedossa vain Inderesin kalenterin pohjoismaisille yhtiöille). */
+    val divByPayment: Boolean = false,
     /** Osinkoja vuodessa: 1, 2, 4 tai 12; null = mikä tahansa. */
     val divPerYear: Int? = null,
 )
@@ -322,15 +324,17 @@ class WorldScreener(
         val picked = mutableListOf<Ranked>()
         val divFilter = settings.divMonths.isNotEmpty() || settings.divPerYear != null
         var checked = 0
+        val cal = runCatching { inderes.dividendCalendar() }.getOrDefault(emptyMap())
         for (r in ordered) {
             if (picked.size >= settings.count || yahoo.rateLimited) break
             if (divFilter && (r.analysis.fundamentals?.dividendYield ?: 0.0) <= 0.0 && (r.analysis.expected.dividendPart ?: 0.0) <= 0.0) continue
             val sym = r.analysis.holding.symbol
-            val sch = divCache.fresh(sym)?.value ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()
-                .also { divCache[sym] = Cached(it, System.currentTimeMillis()) }
+            val sch = cal[sym.uppercase()]?.let { DividendSchedule.fromEvents(it) }
+                ?: divCache.fresh(sym)?.value ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()
+                    .also { divCache[sym] = Cached(it, System.currentTimeMillis()) }
             checked++
             if (divFilter) onProgress(Progress("Tarkistetaan osinkoaikataulut", checked, ordered.size))
-            if (DividendSchedule.matches(sch, settings.divMonths, settings.divPerYear)) {
+            if (DividendSchedule.matches(sch, settings.divMonths, settings.divPerYear, settings.divByPayment)) {
                 picked += r.copy(analysis = r.analysis.copy(dividendSchedule = sch))
             }
         }

@@ -3,7 +3,9 @@ package fi.suomivirveli.tuotto
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
@@ -25,6 +27,57 @@ class InderesClient(client: OkHttpClient? = null) {
         val req = Request.Builder().url(url).header("User-Agent", YahooClient.UA).build()
         http.newCall(req).execute().use { r -> return if (r.isSuccessful) r.body?.string() else null }
     }
+
+    /**
+     * Inderesin osinkokalenteri (julkinen GraphQL, sama kuin inderes.fi/kalenteri): pohjoismaisten
+     * yhtiöiden osingot irtoamis- JA maksupäivineen. Avain = Yahoo-tunnus (esim. KESKOB.HE).
+     * Välimuisti 6 h. Tyhjä kartta, jos haku epäonnistuu.
+     */
+    fun dividendCalendar(today: java.time.LocalDate = java.time.LocalDate.now()): Map<String, List<DividendEvent>> {
+        divCal?.let { (t, m) -> if (System.currentTimeMillis() - t < 6 * 3600_000L) return m }
+        val all = HashMap<String, MutableList<DividendEvent>>()
+        var after: String? = null
+        var pages = 0
+        while (pages++ < 20) {
+            val a = after?.let { ",after:\\\"$it\\\"" } ?: ""
+            val q = "{calendarEvents(first:500$a, filter:{date_gte:\\\"${today.minusDays(400)}\\\", date_lte:\\\"$today\\\", " +
+                "type:[${DIV_TYPES.joinToString(",")}]}){edges{node{date type dividend paymentDate " +
+                "instrument{symbol marketplace{region}}}} pageInfo{hasNextPage endCursor}}}"
+            val body = post("https://www.inderes.fi/api/graphql", "{\"query\":\"$q\"}") ?: break
+            val page = parseDividendCalendar(body) ?: break
+            page.events.forEach { (sym, e) -> all.getOrPut(sym) { mutableListOf() }.add(e) }
+            if (!page.hasNext || page.cursor == null) break
+            after = page.cursor
+        }
+        if (all.isEmpty()) return emptyMap()
+        val m = all.mapValues { it.value.sortedBy { e -> e.exDate } }
+        divCal = System.currentTimeMillis() to m
+        return m
+    }
+
+    @Volatile private var divCal: Pair<Long, Map<String, List<DividendEvent>>>? = null
+
+    private fun post(url: String, body: String): String? {
+        val req = Request.Builder().url(url).header("User-Agent", YahooClient.UA)
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        return runCatching { http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null } }.getOrNull()
+    }
+
+    data class CalendarPage(val events: List<Pair<String, DividendEvent>>, val hasNext: Boolean, val cursor: String?)
+
+    fun parseDividendCalendar(body: String): CalendarPage? = runCatching {
+        val c = json.parseToJsonElement(body).obj?.get("data").obj?.get("calendarEvents").obj ?: return null
+        val ev = (c["edges"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { edge ->
+            val n = edge.obj?.get("node").obj ?: return@mapNotNull null
+            val ins = n["instrument"].obj ?: return@mapNotNull null
+            val sym = yahooSymbol(ins["symbol"].str, ins["marketplace"].obj?.get("region").str) ?: return@mapNotNull null
+            val ex = n["date"].str?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
+            val pay = n["paymentDate"].str?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            sym to DividendEvent(ex, pay, n["dividend"].num, n["type"].str)
+        }
+        val pi = c["pageInfo"].obj
+        CalendarPage(ev, (pi?.get("hasNextPage") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true", pi?.get("endCursor").str)
+    }.getOrNull()
 
     /** null = yhtiötä ei löydy tai Inderes ei seuraa sitä. */
     fun estimate(slug: String): AnalystEstimate? {
@@ -203,6 +256,9 @@ class InderesClient(client: OkHttpClient? = null) {
         }
 
         /** Johdetaan Inderes-tunniste yhtiön nimestä, esim. "Tokmanni Group" -> "Tokmanni-Group". */
+        val DIV_TYPES = listOf("ANNUAL_DIVIDEND", "HALF_YEAR_DIVIDEND", "QUARTERLY_DIVIDEND", "MONTHLY_DIVIDEND",
+            "BI_MONTHLY_DIVIDEND", "TRIANNUAL_DIVIDEND", "BONUS_DIVIDEND")
+
         fun slugFromName(name: String): String = name.trim().replace(Regex("\\s+"), "-")
     }
 }

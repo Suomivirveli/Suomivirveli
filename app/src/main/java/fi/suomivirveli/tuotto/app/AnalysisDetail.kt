@@ -157,7 +157,15 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
             Text("Myös Inderesin seuraamat pohjoismaiset (ilman Yahoo-analyytikoita)", fontSize = 12.sp)
         }
 
-        Text("Osingon irtoamiskuukausi (maksu yleensä 1–4 vk myöhemmin)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text("Osinkokuukausi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = !st.divByPayment, onClick = { onChange(st.copy(divByPayment = false)) },
+                label = { Text("Irtoaminen", fontSize = 12.sp) })
+            FilterChip(selected = st.divByPayment, onClick = { onChange(st.copy(divByPayment = true)) },
+                label = { Text("Maksu", fontSize = 12.sp) })
+        }
+        if (st.divByPayment) Text("Maksupäivät Inderesin osinkokalenterista: tiedossa pohjoismaisille yhtiöille. " +
+            "Muiden maiden yhtiöt eivät läpäise maksukuukausiehtoa.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = st.divMonths.isEmpty(), onClick = { onChange(st.copy(divMonths = emptySet())) },
                 label = { Text("Mikä tahansa", fontSize = 12.sp) })
@@ -240,7 +248,7 @@ fun WorldScreenCard(
                 (if (st.includeInderes) " tai Inderes" else "") + " · ${st.count} parasta" +
                 (if (st.sortMode != fi.suomivirveli.tuotto.SortMode.EXPECTED) " (${st.sortMode.label.lowercase()})" else "") +
                 (if (st.divPerYear != null) " · osinko ${st.divPerYear}×/v" else "") +
-                (if (st.divMonths.isNotEmpty()) " · irtoaminen " + st.divMonths.sorted().joinToString(", ") { fi.suomivirveli.tuotto.DividendSchedule.MONTHS[it - 1] } else "") + ". " +
+                (if (st.divMonths.isNotEmpty()) (if (st.divByPayment) " · maksu " else " · irtoaminen ") + st.divMonths.sorted().joinToString(", ") { fi.suomivirveli.tuotto.DividendSchedule.MONTHS[it - 1] } else "") + ". " +
                 "Kaikki rajat täyttävät seurannassa olevat analysoidaan täydellä mallilla; listalle vain yhtiöt ilman riskivaroituksia.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { showSettings = !showSettings }, enabled = !s.running) {
