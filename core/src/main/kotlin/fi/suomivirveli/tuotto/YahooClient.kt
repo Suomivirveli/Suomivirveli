@@ -172,6 +172,14 @@ class YahooClient(client: OkHttpClient? = null) {
         return parseChart(body) ?: error("Kurssidataa ei löytynyt ($symbol)")
     }
 
+    /** Osinkoaikataulu viimeisen 12 kk osinkohistoriasta (irtoamispäivät). null jos haku epäonnistui. */
+    fun dividendSchedule(symbol: String): DividendSchedule? {
+        val enc = URLEncoder.encode(symbol, "UTF-8")
+        val (code, body) = runCatching { get("https://query1.finance.yahoo.com/v8/finance/chart/$enc?range=2y&interval=1mo&events=div") }.getOrNull() ?: return null
+        if (code != 200) return null
+        return DividendSchedule.fromDates(DividendSchedule.parseYahoo(body))
+    }
+
     /** Helsingin pörssin (OMXH25) 30 pv toteutunut volatiliteetti Yahoon päivädatasta. */
     fun helsinkiVolatility(): MarketVolatility? = runCatching { chart("^OMXH25", "2y") }.getOrNull()?.let { MarketVolatility.of(it.closes) }
 

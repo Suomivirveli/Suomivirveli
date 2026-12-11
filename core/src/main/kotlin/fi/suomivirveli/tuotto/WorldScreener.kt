@@ -39,6 +39,10 @@ data class ScreenSettings(
     val sortMode: SortMode = SortMode.EXPECTED,
     /** Vähimmäisluotettavuus (null = kaikki). Oletus: vähintään kohtalainen. */
     val minReliability: Reliability.Level? = Reliability.Level.MEDIUM,
+    /** Osingon irtoamiskuukaudet (1–12); tyhjä = mikä tahansa. */
+    val divMonths: Set<Int> = emptySet(),
+    /** Osinkoja vuodessa: 1, 2, 4 tai 12; null = mikä tahansa. */
+    val divPerYear: Int? = null,
 )
 
 /** Haun tulos ja kattavuus. */
@@ -183,6 +187,7 @@ class WorldScreener(
     private data class Cached<T>(val value: T, val at: Long)
     private val fundCache = ConcurrentHashMap<String, Cached<Fundamentals?>>()
     private val estCache = ConcurrentHashMap<String, Cached<AnalystEstimate?>>()
+    private val divCache = ConcurrentHashMap<String, Cached<DividendSchedule?>>()
     @Volatile private var inderesDirectory: Cached<Map<String, String>>? = null
 
     private fun <T> ConcurrentHashMap<String, Cached<T>>.fresh(key: String): Cached<T>? =
@@ -312,10 +317,24 @@ class WorldScreener(
                 (settings.minReliability == null || Reliability.of(a).level.ordinal <= settings.minReliability.ordinal)
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
-        val ranked = Ranking.sort(ok, settings.sortMode)
-            .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
-            .take(settings.count)
-            .mapIndexed { i, r -> r.copy(rank = i + 1) }
+        val ordered = Ranking.sort(ok, settings.sortMode).distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
+        // Osinkoehto: haetaan osinkohistoriaa järjestyksessä, kunnes haluttu määrä löytyy (ei turhia hakuja)
+        val picked = mutableListOf<Ranked>()
+        val divFilter = settings.divMonths.isNotEmpty() || settings.divPerYear != null
+        var checked = 0
+        for (r in ordered) {
+            if (picked.size >= settings.count || yahoo.rateLimited) break
+            if (divFilter && (r.analysis.fundamentals?.dividendYield ?: 0.0) <= 0.0 && (r.analysis.expected.dividendPart ?: 0.0) <= 0.0) continue
+            val sym = r.analysis.holding.symbol
+            val sch = divCache.fresh(sym)?.value ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()
+                .also { divCache[sym] = Cached(it, System.currentTimeMillis()) }
+            checked++
+            if (divFilter) onProgress(Progress("Tarkistetaan osinkoaikataulut", checked, ordered.size))
+            if (DividendSchedule.matches(sch, settings.divMonths, settings.divPerYear)) {
+                picked += r.copy(analysis = r.analysis.copy(dividendSchedule = sch))
+            }
+        }
+        val ranked = picked.mapIndexed { i, r -> r.copy(rank = i + 1) }
         val best = ranked.map { it.analysis }
         // Seurannassa = Yahoo-analyytikkoarvio TAI Inderes-ennusteet löytyivät (hakemistossa on myös seuraamattomia)
         val coveredCount = rows.count { it.analystRating != null } +

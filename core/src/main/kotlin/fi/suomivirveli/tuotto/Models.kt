@@ -213,6 +213,8 @@ data class Analysis(
     /** Pääsymbolin kurssi, jos tunnusluvut haettiin eri listaukselta. */
     val quotePrice: Double? = null,
     val quoteCurrency: String? = null,
+    /** Osinkoaikataulu (irtoamiskuukaudet ja tiheys), jos haettu. */
+    val dividendSchedule: DividendSchedule? = null,
 ) {
     val hasHighRisk: Boolean get() = risks.any { it.severity == Severity.HIGH }
 }

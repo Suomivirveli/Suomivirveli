@@ -59,6 +59,7 @@ fun AnalysisDetailDialog(a: Analysis, onDismiss: () -> Unit, onEdit: (() -> Unit
                 val px = (a.quotePrice ?: f?.price)?.let { " · ${ReturnModel.fmt2(it)} ${a.quoteCurrency ?: f?.currency ?: ""}" } ?: ""
                 Text("${a.holding.symbol}$px", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 fi.suomivirveli.tuotto.Industry.of(a)?.let { Text("🏭 $it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                a.dividendSchedule?.let { Text("💶 ${it.text()}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Text(a.expected.total?.let { ReturnModel.pct(it) + " / vuosi" } ?: "Tuotto-odotus n/a",
                     color = returnColor(a.expected.total), fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
@@ -156,6 +157,24 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
             Text("Myös Inderesin seuraamat pohjoismaiset (ilman Yahoo-analyytikoita)", fontSize = 12.sp)
         }
 
+        Text("Osingon irtoamiskuukausi (maksu yleensä 1–4 vk myöhemmin)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = st.divMonths.isEmpty(), onClick = { onChange(st.copy(divMonths = emptySet())) },
+                label = { Text("Mikä tahansa", fontSize = 12.sp) })
+            fi.suomivirveli.tuotto.DividendSchedule.MONTHS.forEachIndexed { i, m ->
+                val mo = i + 1
+                FilterChip(selected = mo in st.divMonths,
+                    onClick = { onChange(st.copy(divMonths = if (mo in st.divMonths) st.divMonths - mo else st.divMonths + mo)) },
+                    label = { Text(m, fontSize = 12.sp) })
+            }
+        }
+        Text("Osinkoja vuodessa", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(null to "Kaikki", 1 to "1×", 2 to "2×", 4 to "4×", 12 to "12× (kuukausittain)").forEach { (n, label) ->
+                FilterChip(selected = st.divPerYear == n, onClick = { onChange(st.copy(divPerYear = n)) }, label = { Text(label, fontSize = 12.sp) })
+            }
+        }
+
         Text("Ennusteiden luotettavuus", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(null to "Kaikki", fi.suomivirveli.tuotto.Reliability.Level.MEDIUM to "Vähintään kohtalainen",
@@ -219,7 +238,9 @@ fun WorldScreenCard(
             val size = capText(st.minCapUsd) + (st.maxCapUsd?.let { " – " + capText(it) } ?: "+")
             Text("Haku: $size · ${st.regions.size} maata · ≥${st.minAnalysts} analyytikkoa" +
                 (if (st.includeInderes) " tai Inderes" else "") + " · ${st.count} parasta" +
-                (if (st.sortMode != fi.suomivirveli.tuotto.SortMode.EXPECTED) " (${st.sortMode.label.lowercase()})" else "") + ". " +
+                (if (st.sortMode != fi.suomivirveli.tuotto.SortMode.EXPECTED) " (${st.sortMode.label.lowercase()})" else "") +
+                (if (st.divPerYear != null) " · osinko ${st.divPerYear}×/v" else "") +
+                (if (st.divMonths.isNotEmpty()) " · irtoaminen " + st.divMonths.sorted().joinToString(", ") { fi.suomivirveli.tuotto.DividendSchedule.MONTHS[it - 1] } else "") + ". " +
                 "Kaikki rajat täyttävät seurannassa olevat analysoidaan täydellä mallilla; listalle vain yhtiöt ilman riskivaroituksia.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { showSettings = !showSettings }, enabled = !s.running) {
@@ -257,6 +278,7 @@ fun WorldScreenCard(
                                     (if (a.estimates.isNotEmpty()) " · Inderes" else n?.let { " · $it anal." } ?: ""),
                                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 fi.suomivirveli.tuotto.Industry.of(a)?.let { Text("🏭 $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                a.dividendSchedule?.let { Text("💶 ${it.text()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 val k = fi.suomivirveli.tuotto.KeyFigures.of(a)
                                 Text(listOfNotNull(
                                     k.dividendYield?.let { "osinko ${ReturnModel.fmt1(it * 100)} %" + (k.dps?.let { d -> " / ${ReturnModel.fmt2(d)}" } ?: "") },

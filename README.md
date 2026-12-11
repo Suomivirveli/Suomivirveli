@@ -74,6 +74,10 @@ Inderesin liiketoimintariski 4/4.
 - *Pankit:* omavaraisuus (oma pääoma / tase) < 4 % (vipu > 25x). *Vakuuttajat:* omavaraisuus < 5 %.
 Rahoitusyhtiöiden tase haetaan Yahoon taseaikasarjasta. Maailman parhaiden listalle pääsee vain, jos nämä tiedot löytyvät.
 
+## Osinkoaikataulu
+Jokaisessa yhtiössä näkyy osinkoaikataulu viimeisen 12 kk osinkohistoriasta, esim. "💶 Osinko 4×/v · tammi, maalis,
+heinä, loka (irtoaminen)". Kuukaudet ovat **irtoamiskuukausia** (Yahoo); maksu tulee yleensä 1–4 viikkoa myöhemmin.
+
 ## Toimiala
 Jokaisessa yhtiökortissa, analyysissä ja maailmanhaun tuloksissa näkyy toimiala suomeksi (esim. 🏭 Teollisuus · Raskaat koneet).
 Lähde: Yahoon sektori ja toimiala, varalla Inderesin luokitus. Tuntematon nimi näytetään alkuperäisenä.
@@ -181,6 +185,10 @@ Kortti **🌍 Maailman parhaat** → *Hakuasetukset* → *Etsi*:
 - **Inderes:** mukaan myös Inderesin seuraamat pohjoismaiset yhtiöt ilman Yahoo-analyytikoita (pienyhtiöt).
 - **Maat:** 26 maata, pikavalinnat Kaikki / Pohjoismaat / Eurooppa.
 - **Määrä:** 4, 10 tai 20 parasta.
+
+- **Osinko:** irtoamiskuukausi (yksi tai useampi; maksu yleensä 1–4 vk irtoamisen jälkeen) ja osinkoja vuodessa
+  (1×, 2×, 4×, 12×). Lasketaan Yahoon osinkohistoriasta viimeisen 12 kk ajalta. Osinkohistoria haetaan ehdot
+  täyttävistä järjestyksessä, kunnes haluttu määrä löytyy.
 
 **Kattava haku:**
 1. Jokaisen valitun maan pääpörssien KAIKKI yhtiöt valitulla välillä (sivu kerrallaan, ei kiinteää rajaa).

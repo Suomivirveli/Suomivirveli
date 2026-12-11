@@ -50,7 +50,13 @@ class PortfolioService(
                 val quote = if (h.dataSymbol != null) quotes[h.symbol.uppercase()] else null
                 ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, err, ests, quote = quote)
             }
-            ReturnModel.sort(list)
+            // Osinkoaikataulu jokaiselle (oma Yahoo-haku per yhtiö)
+            val sched = coroutineScope {
+                list.map { it.holding.dataSymbol ?: it.holding.symbol }.distinct().map { sym ->
+                    async { gate.withPermit { sym to runCatching { yahoo.dividendSchedule(sym) }.getOrNull() } }
+                }.awaitAll().toMap()
+            }
+            ReturnModel.sort(list.map { a -> a.copy(dividendSchedule = sched[a.holding.dataSymbol ?: a.holding.symbol]) })
         }
 
     /** Inderes-tunniste: oma, tai nimestä johdettu Helsingin osakkeille. Tyhjä = ei haeta. */
