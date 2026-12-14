@@ -39,6 +39,8 @@ data class UiState(
     val vixError: String? = null,
     /** Yhtiöhaun virhe (edelliset tulokset jätetään näkyviin). */
     val loadError: String? = null,
+    /** Yhtiöt (holding.id), joille näytetään edellinen onnistunut tieto, koska uusin haku epäonnistui -> selitys. */
+    val staleNotes: Map<String, String> = emptyMap(),
     val loading: Boolean = false,
     val updatedAt: String? = null,
     val defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
@@ -212,18 +214,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 Result.failure(e)
             }
-            _state.update {
-                it.copy(
-                    analyses = result.getOrNull() ?: it.analyses,
+            _state.update { prev ->
+                val (merged, stale) = result.getOrNull()?.let { mergeWithPrevious(it, prev) } ?: (prev.analyses to prev.staleNotes)
+                prev.copy(
+                    analyses = merged,
+                    staleNotes = stale,
                     loadError = result.exceptionOrNull()?.let { e -> "Yhtiötietojen haku epäonnistui: ${e.message ?: e.javaClass.simpleName}" },
-                    vix = vixResult.getOrNull() ?: it.vix,
-                    helsinkiVol = hVol ?: it.helsinkiVol,
+                    vix = vixResult.getOrNull() ?: prev.vix,
+                    helsinkiVol = hVol ?: prev.helsinkiVol,
                     vixError = vixResult.exceptionOrNull()?.message,
                     loading = false,
                     updatedAt = SimpleDateFormat("d.M.yyyy HH:mm", Locale("fi", "FI")).format(Date()),
                 )
             }
         }
+    }
+
+    /**
+     * Jos yhtiön uusin haku jäi vajaaksi (ei tuotto-odotusta, esim. Yahoon pyyntörajoitus), mutta edellinen
+     * onnistui, näytetään edellinen tieto ja kerrotaan miksi. Ei koske muutettuja yhtiöitä (eri tunnus).
+     */
+    private fun mergeWithPrevious(fresh: List<Analysis>, prev: UiState): Pair<List<Analysis>, Map<String, String>> {
+        val old = prev.analyses.associateBy { it.holding.id }
+        val now = SimpleDateFormat("HH:mm", Locale("fi", "FI")).format(Date())
+        val notes = mutableMapOf<String, String>()
+        val list = fresh.map { a ->
+            val o = old[a.holding.id]
+            if (a.expected.total == null && o != null && o.expected.total != null && o.holding.symbol == a.holding.symbol) {
+                val why = a.fundamentals?.fetchProblem ?: a.error ?: "tiedot jäivät vajaiksi"
+                notes[a.holding.id] = prev.staleNotes[a.holding.id]
+                    ?: "Näytetään edellinen tieto (${prev.updatedAt ?: "aiempi haku"}). Päivitys klo $now epäonnistui: $why."
+                o.copy(holding = a.holding)
+            } else a
+        }
+        return list to notes
     }
 
     fun saveHolding(h: Holding) {

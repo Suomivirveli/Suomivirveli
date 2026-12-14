@@ -151,6 +151,8 @@ data class Fundamentals(
     val estimateCurrency: String? = null,
     /** Yahoon liikevaihtoennusteiden valuutta (revenueEstimate.revenueCurrency) – voi poiketa EPS:n valuutasta (Petrobras: EPS USD, liikevaihto BRL). */
     val revenueCurrency: String? = null,
+    /** Miksi Yahoon tunnusluvut puuttuvat (null = haku onnistui). Silloin käytössä vain kurssi. */
+    val fetchProblem: String? = null,
 ) {
     /** EPS-ennusteen (+1y) muutos 90 päivässä, desimaali. */
     val epsRevision90d: Double? get() =

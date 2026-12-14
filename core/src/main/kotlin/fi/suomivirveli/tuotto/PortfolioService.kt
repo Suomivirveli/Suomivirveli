@@ -18,7 +18,7 @@ class PortfolioService(
     /** Hakee kaikki yhtiöt rinnakkain ja palauttaa analyysit parhaasta tuotto-odotuksesta alkaen. */
     suspend fun analyzeAll(holdings: List<Holding>, defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE): List<Analysis> =
         withContext(Dispatchers.IO) {
-            val gate = Semaphore(4)
+            val gate = Semaphore(3)
             // Osinkokalenteri haetaan rinnakkain ennusteiden kanssa, ettei se hidasta niitä
             val calJob = async { runCatching { inderes.dividendCalendar() }.getOrDefault(emptyMap()) }
             val cache = mutableMapOf<String, Result<Fundamentals>>()
@@ -31,6 +31,16 @@ class PortfolioService(
             coroutineScope {
                 unique.map { sym -> async { gate.withPermit { sym to runCatching { yahoo.fundamentals(sym) } } } }
                     .awaitAll().forEach { (s, r) -> cache[s] = r }
+            }
+            // Uusintayritys: tunnusluvut jäivät saamatta (esim. Yahoon pyyntörajoitus) -> tauko ja yksi kerrallaan
+            val failed = cache.filter { (_, r) -> r.isFailure || r.getOrNull()?.fetchProblem != null }.keys
+            if (failed.isNotEmpty()) {
+                kotlinx.coroutines.delay(3_000)
+                for (sym in failed) {
+                    val r = runCatching { yahoo.fundamentals(sym) }
+                    if (r.getOrNull()?.fetchProblem == null && r.isSuccess) cache[sym] = r
+                    else if (yahoo.rateLimited) break
+                }
             }
             // Inderes: haetaan kerran per yhtiö
             val slugs = holdings.mapNotNull { slugFor(it) }.distinct()
@@ -60,12 +70,25 @@ class PortfolioService(
                 coroutineScope {
                     list.map { it.holding.dataSymbol ?: it.holding.symbol }.distinct().map { sym ->
                         async { gate.withPermit { sym to (cal[sym.uppercase()]?.let { DividendSchedule.fromEvents(it) }
-                            ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()) } }
+                            ?: yahooDividends(sym)) } }
                     }.awaitAll().toMap()
                 }
             } ?: emptyMap<String, DividendSchedule?>().also { calJob.cancel() }
             ReturnModel.sort(list.map { a -> a.copy(dividendSchedule = sched[a.holding.dataSymbol ?: a.holding.symbol]) })
         }
+
+    /**
+     * Yahoon osinkohistoria (vain yhtiöille, joita Inderesin kalenterissa ei ole). Muistissa 24 h, jotta
+     * päivitys ei tuplaa Yahoo-hakuja eikä laukaise pyyntörajoitusta. Ei haeta, jos Yahoo jo rajoittaa.
+     */
+    private fun yahooDividends(sym: String): DividendSchedule? {
+        val key = sym.uppercase()
+        divCache[key]?.let { (t, v) -> if (System.currentTimeMillis() - t < 24 * 3600_000L) return v }
+        if (yahoo.rateLimited) return null
+        val v = runCatching { yahoo.dividendSchedule(sym) }.getOrNull() ?: return null
+        divCache[key] = System.currentTimeMillis() to v
+        return v
+    }
 
     /** Inderes-tunniste: oma, tai nimestä johdettu Helsingin osakkeille. Tyhjä = ei haeta. */
     private fun slugFor(h: Holding): String? = when {
@@ -77,4 +100,8 @@ class PortfolioService(
     suspend fun helsinkiVolatility(): MarketVolatility? = withContext(Dispatchers.IO) { yahoo.helsinkiVolatility() }
 
     suspend fun vix(): VixInfo = withContext(Dispatchers.IO) { yahoo.vix() }
+
+    companion object {
+        private val divCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, DividendSchedule>>()
+    }
 }

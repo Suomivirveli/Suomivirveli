@@ -102,11 +102,19 @@ class YahooClient(client: OkHttpClient? = null) {
     fun fundamentals(symbol: String): Fundamentals {
         val modules = "price,summaryDetail,financialData,defaultKeyStatistics,earningsTrend,assetProfile"
         val enc = URLEncoder.encode(symbol, "UTF-8")
+        var problem = "Yahoo ei vastannut (yhteysvirhe)"
         for (attempt in 0..1) {
             val c = ensureCrumb()
             val url = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/$enc?modules=$modules" +
                 (c?.let { "&crumb=" + URLEncoder.encode(it, "UTF-8") } ?: "")
             val (code, body) = runCatching { get(url) }.getOrNull() ?: break
+            problem = when (code) {
+                429 -> "Yahoo rajoitti hakuja (liian monta pyyntöä)"
+                401, 403 -> "Yahoo hylkäsi tunnistuksen (HTTP $code)"
+                404 -> "Yahoo ei tunne tunnusta $symbol"
+                200 -> "Yahoo ei antanut tunnuslukuja"
+                else -> "Yahoo ei antanut tunnuslukuja (HTTP $code)"
+            }
             if (code == 200) {
                 parseQuoteSummary(symbol, body)?.let { f ->
                     // Rahoitusyhtiöille tase (oma pääoma, taseen loppusumma) velkavipuarvioon
@@ -129,6 +137,7 @@ class YahooClient(client: OkHttpClient? = null) {
             currency = chart.currency,
             fiftyTwoWeekHigh = chart.closes.maxOrNull(),
             fiftyTwoWeekLow = chart.closes.minOrNull(),
+            fetchProblem = problem,
         )
     }
 

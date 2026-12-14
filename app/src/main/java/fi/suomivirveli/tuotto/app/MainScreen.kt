@@ -228,7 +228,7 @@ fun MainScreen(vm: MainViewModel) {
                 val ranked = Ranking.sort(state.analyses, state.sortMode)
                     .filter { state.showWarned || it.analysis.risks.isEmpty() }
                 items(ranked, key = { it.analysis.holding.id }) { r ->
-                    AnalysisCard(rank = r.rank, a = r.analysis, note = Ranking.note(r, state.sortMode),
+                    AnalysisCard(rank = r.rank, a = r.analysis, note = Ranking.note(r, state.sortMode), stale = state.staleNotes[r.analysis.holding.id],
                         onClick = { detail = r.analysis; detailFromScreen = false })
                 }
                 items(pending, key = { "p-" + it.id }) { h ->
@@ -284,7 +284,7 @@ fun returnColor(v: Double?): Color = when {
 }
 
 @Composable
-fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = null) {
+fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = null, stale: String? = null) {
     val e = a.expected
     val f = a.fundamentals
     Card(
@@ -306,6 +306,11 @@ fun AnalysisCard(rank: Int, a: Analysis, onClick: () -> Unit, note: String? = nu
                     fi.suomivirveli.tuotto.Industry.of(a)?.let { Text("🏭 $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     a.dividendSchedule?.let { Text("💶 ${it.text()}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (note != null) Text("▲ $note", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    when {
+                        stale != null -> Text("🕘 $stale", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+                        f?.fetchProblem != null -> Text("⚠️ Tunnusluvut ja ennusteet puuttuvat: ${f.fetchProblem}. Päivitä hetken päästä uudelleen.",
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
