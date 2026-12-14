@@ -8,6 +8,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class PortfolioService(
     private val yahoo: YahooClient = YahooClient(),
@@ -18,6 +19,8 @@ class PortfolioService(
     suspend fun analyzeAll(holdings: List<Holding>, defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE): List<Analysis> =
         withContext(Dispatchers.IO) {
             val gate = Semaphore(4)
+            // Osinkokalenteri haetaan rinnakkain ennusteiden kanssa, ettei se hidasta niitä
+            val calJob = async { runCatching { inderes.dividendCalendar() }.getOrDefault(emptyMap()) }
             val cache = mutableMapOf<String, Result<Fundamentals>>()
             val unique = holdings.map { (it.dataSymbol ?: it.symbol).uppercase() }.distinct()
             val quoteSymbols = holdings.filter { it.dataSymbol != null }.map { it.symbol.uppercase() }.distinct()
@@ -51,13 +54,16 @@ class PortfolioService(
                 ReturnModel.analyze(h, r.getOrNull(), defaultFairPe, err, ests, quote = quote)
             }
             // Osinkoaikataulu: Inderesin kalenteri (irtoamis- ja maksupäivät), muuten Yahoo (vain irtoaminen)
-            val cal = runCatching { inderes.dividendCalendar() }.getOrDefault(emptyMap())
-            val sched = coroutineScope {
-                list.map { it.holding.dataSymbol ?: it.holding.symbol }.distinct().map { sym ->
-                    async { gate.withPermit { sym to (cal[sym.uppercase()]?.let { DividendSchedule.fromEvents(it) }
-                        ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()) } }
-                }.awaitAll().toMap()
-            }
+            // Enintään 20 s: osinkotiedot eivät saa koskaan estää ennusteiden näyttämistä
+            val sched = withTimeoutOrNull(20_000) {
+                val cal = calJob.await()
+                coroutineScope {
+                    list.map { it.holding.dataSymbol ?: it.holding.symbol }.distinct().map { sym ->
+                        async { gate.withPermit { sym to (cal[sym.uppercase()]?.let { DividendSchedule.fromEvents(it) }
+                            ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()) } }
+                    }.awaitAll().toMap()
+                }
+            } ?: emptyMap<String, DividendSchedule?>().also { calJob.cancel() }
             ReturnModel.sort(list.map { a -> a.copy(dividendSchedule = sched[a.holding.dataSymbol ?: a.holding.symbol]) })
         }
 

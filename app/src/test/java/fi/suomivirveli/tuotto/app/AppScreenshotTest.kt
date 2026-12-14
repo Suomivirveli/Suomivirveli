@@ -30,6 +30,10 @@ class AppScreenshotTest {
         rule.addExamplesIfEmpty()
         rule.waitUntil(timeoutMillis = 90_000) { rule.onAllNodesWithText("Tuotto-odotukset").fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Tankkauspisteet", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // Yhtiökortit (ennusteet) näkyvät, eikä yksikään jää tilaan "odottaa päivitystä"
+        rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("odotus / vuosi", substring = true).fetchSemanticsNodes().size >= 5 }
+        rule.waitUntil(timeoutMillis = 60_000) { rule.onAllNodesWithText("odottaa päivitystä", substring = true).fetchSemanticsNodes().isEmpty() &&
+            rule.onAllNodesWithText("haetaan ennusteita", substring = true).fetchSemanticsNodes().isEmpty() }
         rule.waitForIdle()
         lateinit var bmp: Bitmap
         rule.runOnUiThread {

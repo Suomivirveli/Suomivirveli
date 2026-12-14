@@ -37,6 +37,8 @@ data class UiState(
     /** Helsingin pörssin (OMXH25) 30 pv toteutunut volatiliteetti. */
     val helsinkiVol: fi.suomivirveli.tuotto.MarketVolatility? = null,
     val vixError: String? = null,
+    /** Yhtiöhaun virhe (edelliset tulokset jätetään näkyviin). */
+    val loadError: String? = null,
     val loading: Boolean = false,
     val updatedAt: String? = null,
     val defaultFairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
@@ -202,10 +204,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val s = _state.value
             val vixResult = runCatching { service.vix() }
             val hVol = runCatching { service.helsinkiVolatility() }.getOrNull()
-            val analyses = runCatching { service.analyzeAll(s.holdings, s.defaultFairPe) }.getOrElse { emptyList() }
+            // Keskeytys (uusi päivitys alkoi) ei saa tyhjentää listaa: CancellationException heitetään eteenpäin
+            val result = try {
+                Result.success(service.analyzeAll(s.holdings, s.defaultFairPe))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
             _state.update {
                 it.copy(
-                    analyses = analyses,
+                    analyses = result.getOrNull() ?: it.analyses,
+                    loadError = result.exceptionOrNull()?.let { e -> "Yhtiötietojen haku epäonnistui: ${e.message ?: e.javaClass.simpleName}" },
                     vix = vixResult.getOrNull() ?: it.vix,
                     helsinkiVol = hVol ?: it.helsinkiVol,
                     vixError = vixResult.exceptionOrNull()?.message,

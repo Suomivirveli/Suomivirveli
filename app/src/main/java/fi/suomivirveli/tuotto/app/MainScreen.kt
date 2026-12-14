@@ -215,6 +215,14 @@ fun MainScreen(vm: MainViewModel) {
                         )
                     }
                 }
+                state.loadError?.let { err ->
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Text("⚠️ $err. Näytetään edelliset tiedot. Yritä uudelleen päivitä-napista.",
+                                Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                        }
+                    }
+                }
                 item { SortChips(state.sortMode) { vm.setSortMode(it) } }
                 // Sija lasketaan koko listasta valitulla järjestyksellä, jotta se ei muutu piilotettaessa
                 val ranked = Ranking.sort(state.analyses, state.sortMode)
@@ -225,7 +233,7 @@ fun MainScreen(vm: MainViewModel) {
                 }
                 items(pending, key = { "p-" + it.id }) { h ->
                     Card(Modifier.fillMaxWidth().clickable { editing = h }) {
-                        Text("${h.name} (${h.symbol}) – odottaa päivitystä…", Modifier.padding(16.dp))
+                        Text("${h.name} (${h.symbol}) – " + (if (state.loading) "haetaan ennusteita…" else "odottaa päivitystä…"), Modifier.padding(16.dp))
                     }
                 }
                 item { MethodNote(state.defaultFairPe) }
