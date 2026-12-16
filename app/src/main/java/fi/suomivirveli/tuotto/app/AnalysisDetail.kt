@@ -147,18 +147,7 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                minText, { t -> minText = t; t.trim().toDoubleOrNull()?.takeIf { it >= 0 }?.let { onChange(st.copy(minCapUsd = it * 1e6)) } },
-                label = { Text("Min, milj. $") }, singleLine = true, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            OutlinedTextField(
-                maxText, { t -> maxText = t; if (t.isBlank()) onChange(st.copy(maxCapUsd = null)) else t.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let { onChange(st.copy(maxCapUsd = it * 1e6)) } },
-                label = { Text("Max, milj. $ (tyhjä = ∞)") }, singleLine = true, modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-        }
+        Text("Tarkka markkina-arvoraja: Tunnuslukurajat alla.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Text("Analyytikkoseuranta", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -210,9 +199,25 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LimitField("Tuotto-odotus ≥ %", st.minExpected, percent = true, Modifier.weight(1f)) { onChange(st.copy(minExpected = it)) }
-            Spacer(Modifier.weight(1f))
+            LimitField("Velkaantumisaste ≤ %", st.maxDebtToEquity, percent = true, Modifier.weight(1f)) { onChange(st.copy(maxDebtToEquity = it)) }
         }
-        Text("Osinko = 12 kk ennuste, P/E = ennuste-P/E, ROE ja P/B kuten korteissa. Jos yhtiöltä puuttuu rajattu luku, se ei tule listalle.",
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                minText, { t -> minText = t; if (t.isBlank()) onChange(st.copy(minCapUsd = ScreenSettings().minCapUsd))
+                    else t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 }?.let { onChange(st.copy(minCapUsd = it * 1e6)) } },
+                label = { Text("Markkina-arvo ≥ milj. $", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            OutlinedTextField(
+                maxText, { t -> maxText = t; if (t.isBlank()) onChange(st.copy(maxCapUsd = null)) else t.trim().toDoubleOrNull()?.takeIf { it > 0 }?.let { onChange(st.copy(maxCapUsd = it * 1e6)) } },
+                label = { Text("Markkina-arvo ≤ milj. $", fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+
+        Text("Osinko = 12 kk ennuste, P/E = ennuste-P/E, ROE ja P/B kuten korteissa. Velkaantumisaste = velka / oma pääoma " +
+            "(sama luku kuin analyysissä; pankeilta ja vakuutusyhtiöiltä usein puuttuu). Markkina-arvo Yhdysvaltain dollareina, " +
+            "tyhjä alaraja = normaali 2 000 milj. $, tyhjä yläraja = ei ylärajaa. Jos yhtiöltä puuttuu rajattu luku, se ei tule listalle.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Text("Ennusteiden luotettavuus", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -368,4 +373,5 @@ private fun limitsText(st: ScreenSettings): String = listOfNotNull(
     st.maxPe?.let { "P/E ≤ " + ReturnModel.fmt1(it) },
     st.maxPb?.let { "P/B ≤ " + ReturnModel.fmt2(it) },
     st.minExpected?.let { "tuotto-odotus ≥ " + ReturnModel.fmt1(it * 100) + " %" },
+    st.maxDebtToEquity?.let { "velkaantumisaste ≤ " + ReturnModel.fmt1(it * 100).removeSuffix(",0") + " %" },
 ).joinToString("") { " · $it" }

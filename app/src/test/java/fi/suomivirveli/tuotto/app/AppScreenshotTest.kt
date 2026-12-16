@@ -116,6 +116,7 @@ class AppScreenshotTest {
         rule.onNodeWithText("P/E ≤").performTextInput("15")
         rule.onNodeWithText("P/B ≤").performTextInput("3")
         rule.onNodeWithText("Tuotto-odotus ≥ %").performTextInput("10")
+        rule.onNodeWithText("Velkaantumisaste ≤ %").performTextInput("80")
         rule.waitForIdle()
         fun shot(name: String, h: Int) {
             lateinit var bmp: Bitmap
@@ -131,6 +132,7 @@ class AppScreenshotTest {
         // Rajat näkyvät hakurivillä (itse haku testataan LiveLimitCheckissä)
         rule.onNodeWithText("osinko ≥ 4,0 %", substring = true).assertExists()
         rule.onNodeWithText("P/E ≤ 15,0", substring = true).assertExists()
+        rule.onNodeWithText("velkaantumisaste ≤ 80 %", substring = true).assertExists()
     }
 
     @Test fun sortModes() {

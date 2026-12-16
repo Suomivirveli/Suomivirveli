@@ -12,8 +12,8 @@ android {
         applicationId = "fi.suomivirveli.tuotto"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "3.8"
+        versionCode = 31
+        versionName = "3.9"
     }
 
     // Pysyvä allekirjoitusavain: GitHub Actions purkaa sen salaisuudesta SIGNING_KEYSTORE_BASE64

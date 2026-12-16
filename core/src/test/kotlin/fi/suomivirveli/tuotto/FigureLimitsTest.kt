@@ -34,6 +34,14 @@ class FigureLimitsTest {
         assertEquals(listOf("A", "B"), pass(ScreenSettings(minExpected = 0.10)))
     }
 
+    @Test fun debtToEquity() {
+        fun d(name: String, de: Double?) = ReturnModel.analyze(Holding(name, name, name),
+            Fundamentals(name, price = 10.0, currency = "EUR", forwardPe = 10.0, debtToEquity = de))
+        val list = listOf(d("Matala", 30.0), d("Raja", 50.0), d("Korkea", 120.0), d("Puuttuu", null))
+        assertEquals(listOf("Matala", "Raja"), list.filter { ScreenSettings(maxDebtToEquity = 0.5).passesFigures(it) }.map { it.holding.name })
+        assertTrue(ScreenSettings(maxDebtToEquity = 1.0).hasFigureLimits)
+    }
+
     @Test fun combined() {
         assertEquals(listOf("B"), pass(ScreenSettings(minDividendYield = 0.04, minRoe = 0.10, maxPe = 15.0, maxPb = 2.0, minExpected = 0.08)))
         assertTrue(ScreenSettings(maxPb = 1.0).hasFigureLimits)

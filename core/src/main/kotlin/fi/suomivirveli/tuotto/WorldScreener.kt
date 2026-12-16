@@ -51,9 +51,11 @@ data class ScreenSettings(
     val maxPe: Double? = null,
     val maxPb: Double? = null,
     val minExpected: Double? = null,
+    /** Velkaantumisaste enintään (velka / oma pääoma, desimaali: 0.5 = 50 %). */
+    val maxDebtToEquity: Double? = null,
 ) {
     /** Onko yksikin tunnuslukuraja asetettu. */
-    val hasFigureLimits: Boolean get() = listOf(minDividendYield, minRoe, maxPe, maxPb, minExpected).any { it != null }
+    val hasFigureLimits: Boolean get() = listOf(minDividendYield, minRoe, maxPe, maxPb, minExpected, maxDebtToEquity).any { it != null }
 
     /**
      * Täyttääkö yhtiö asetetut tunnuslukurajat. Jos raja on asetettu mutta luku puuttuu, yhtiö ei läpäise
@@ -67,6 +69,8 @@ data class ScreenSettings(
         maxPe?.let { lim -> val pe = k.forwardPe ?: return false; if (pe <= 0 || pe > lim + 1e-9) return false }
         maxPb?.let { lim -> val pb = k.priceToBook ?: return false; if (pb <= 0 || pb > lim + 1e-9) return false }
         minExpected?.let { lim -> if ((a.expected.total ?: return false) < lim - 1e-9) return false }
+        // Velka / oma pääoma (Yahoo debtToEquity %, varalla velka / oma pääoma taseesta) – sama luku kuin analyysissä
+        maxDebtToEquity?.let { lim -> val d = a.fundamentals?.leveragePct ?: return false; if (d / 100 > lim + 1e-9) return false }
         return true
     }
 }
