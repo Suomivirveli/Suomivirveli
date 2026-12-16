@@ -144,3 +144,27 @@ class BeatMeTest {
         assertTrue(ScreenSettings(beatMe = true).beats(a("X", 5.0, 1.0)).let { it.first.isEmpty() && it.second.isEmpty() })
     }
 }
+
+class CashModeTest {
+    private fun a(div: Double, eps: Double, fcf: Double, netIncome: Double, debt: Double = 10.0, cash: Double = 100.0): Analysis {
+        val f = Fundamentals("X", price = 100.0, currency = "EUR", forwardPe = 100.0 / eps, forwardEps = eps, priceToBook = 2.0,
+            debtToEquity = 10.0, totalDebt = debt, totalCash = cash, freeCashflow = fcf, profitMargins = 0.1, totalRevenue = netIncome * 10)
+        val b = ReturnModel.analyze(Holding("X", "X", "X"), f)
+        return b.copy(expected = b.expected.copy(dividendPart = div))
+    }
+
+    @Test fun overridesEverything() {
+        val e = ScreenSettings(regions = setOf("fi"), minRoe = 0.5, cashMode = true, beatMe = true).effective()
+        assertTrue(e.cashMode); assertEquals(5, e.count); assertFalse(e.hasFigureLimits)
+        assertEquals(WorldScreener.REGIONS.size, e.regions.size)
+    }
+
+    @Test fun dumbRisksOut() {
+        // EPS 10 → E/P 10 %, kassavirtamuunto 100 % → kassavirtatuotto 10 %, osinko 5 %, jako-osuus 50 %: kelpaa
+        assertEquals(null, ScreenSettings.cashRisk(a(0.05, 10.0, 1000.0, 1000.0)))
+        assertEquals("jako-osuus yli 80 %", ScreenSettings.cashRisk(a(0.09, 10.0, 1000.0, 1000.0)))
+        assertEquals("osinko ei katettu kassavirralla", ScreenSettings.cashRisk(a(0.05, 10.0, 300.0, 1000.0)))
+        assertEquals("osinkotuotto yli 15 %", ScreenSettings.cashRisk(a(0.20, 30.0, 1000.0, 1000.0)))
+        assertEquals("ei osinkoa", ScreenSettings.cashRisk(a(0.0, 10.0, 1000.0, 1000.0)))
+    }
+}

@@ -297,16 +297,28 @@ fun WorldScreenCard(
         Column(Modifier.padding(14.dp)) {
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode, beatMe = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it, beatMe = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode, beatMe = false, cashMode = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it, beatMe = false, cashMode = false)) }, enabled = !s.running)
                 Text("⭐ Parhaat 5 tutkituilla tekijöillä (ohittaa kaikki muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(beatMe = !st.beatMe, bestMode = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.beatMe, onCheckedChange = { onSettings(st.copy(beatMe = it, bestMode = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(beatMe = !st.beatMe, bestMode = false, cashMode = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.beatMe, onCheckedChange = { onSettings(st.copy(beatMe = it, bestMode = false, cashMode = false)) }, enabled = !s.running)
                 Text("🏆 Etsi parempia kuin minä (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
-            if (st.beatMe) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(cashMode = !st.cashMode, bestMode = false, beatMe = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.cashMode, onCheckedChange = { onSettings(st.copy(cashMode = it, bestMode = false, beatMe = false)) }, enabled = !s.running)
+                Text("💶 5 parasta kassavirtaa sijoitukselle (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            if (st.cashMode) {
+                Text("Kassavirta sinulle = 12 kk ennustettu osinko (näkyy myös euroina vuodessa 10 000 € sijoitukselle). " +
+                    "Haku: koko maailma, markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, ei riskivaroituksia. " +
+                    "Tyhmät riskit pois: jako-osuus enintään 80 % ennustetuloksesta, osinko katettu yhtiön vapaalla kassavirralla " +
+                    "(arvio: ennustetulos × toteutunut kassavirtamuunto; ei rahoitusyhtiöille), velkaantumisaste enintään 100 %, " +
+                    "EPS-ennusteen suunta ei laskeva ja osinkotuotto enintään 15 % (suurempi on yleensä kertaerä tai ansa).",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (st.beatMe) {
                 Text("Omat lukuni (\"sinä yhtiönä\"; tallentuvat vain tähän puhelimeen, tyhjä = ei vertailla)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 val m = st.my
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -361,7 +373,10 @@ fun WorldScreenCard(
                 else -> {
                     s.error?.let { Text(it, color = Negative, fontSize = 13.sp) }
                     val rankedList = s.result?.ranked?.takeIf { it.isNotEmpty() } ?: s.results.mapIndexed { i, a -> fi.suomivirveli.tuotto.Ranked(i + 1, a) }
-                    rankedList.forEach { r ->
+                    rankedList.forEachIndexed { idx, r ->
+                        if (r.group != null && r.group != rankedList.getOrNull(idx - 1)?.group)
+                            Text(r.group!!, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp),
+                                color = MaterialTheme.colorScheme.primary)
                         val i = r.rank - 1
                         val a = r.analysis
                         Row(
@@ -405,9 +420,10 @@ fun WorldScreenCard(
                         }
                     }
                     s.result?.let { r ->
-                        r.beatAll?.let { n -> Text(if (n > 0) "🏆 $n yhtiötä on parempia kuin sinä kaikilla luvuillasi." +
-                            (if (n < rankedList.size) " Loput listalla ovat lähimmät." else "")
-                            else "Yksikään yhtiö ei ole parempi kuin sinä kaikilla luvuillasi. Listalla ovat lähimmät: kortissa näkyy, millä luvuilla ne voittavat ja millä eivät.",
+                        r.beatAll?.let { n -> Text((if (n > 0) "🏆 $n yhtiötä on parempia kuin sinä kaikilla luvuillasi."
+                            else "Yksikään yhtiö ei ole parempi kuin sinä kaikilla luvuillasi.") +
+                            " 🥈 ${r.beatNear ?: 0} yhtiötä jää jälkeen vain yhdessä luvussa (kaikki näytetään)." +
+                            " Kortissa näkyy, millä luvuilla yhtiö voittaa ja millä ei.",
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         if (rankedList.isEmpty()) Text(
                             when {
@@ -429,7 +445,7 @@ fun WorldScreenCard(
                     }
                     s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Button(onClick = onRun, enabled = st.regions.isNotEmpty()) {
-                        Text(if (s.results.isEmpty()) (if (st.beatMe) "Etsi parempia kuin minä" else if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
+                        Text(if (s.results.isEmpty()) (if (st.cashMode) "Etsi 5 parasta kassavirtaa" else if (st.beatMe) "Etsi parempia kuin minä" else if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
                     }
                 }
             }

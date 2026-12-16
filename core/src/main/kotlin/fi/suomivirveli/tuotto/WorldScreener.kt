@@ -74,9 +74,12 @@ data class ScreenSettings(
     val beatMe: Boolean = false,
     /** Käyttäjän omat tunnusluvut (vain puhelimessa, ei koodissa). */
     val my: MyFigures = MyFigures(),
+    /** "Paras kassavirta": 5 suurinta ennustettua osinkokassavirtaa, tyhmät riskit karsittuina. Ohittaa muut. */
+    val cashMode: Boolean = false,
 ) {
     /** Asetukset, joilla haku oikeasti ajetaan: parhaat 5 / parempia kuin minä -tilassa kiinteät, muuten nämä. */
     fun effective(): ScreenSettings = when {
+        cashMode -> cashFive()
         beatMe -> beatMeSettings(my)
         bestMode -> bestFive()
         else -> this
@@ -116,6 +119,37 @@ data class ScreenSettings(
         fun beatMeSettings(my: MyFigures) = ScreenSettings(minCapUsd = 3e8, maxCapUsd = null,
             regions = WorldScreener.REGIONS.map { it.code }.toSet(), minAnalysts = 2, includeInderes = true, count = 10,
             sortMode = SortMode.EXPECTED, minReliability = Reliability.Level.MEDIUM, beatMe = true, my = my)
+
+        /**
+         * Paras kassavirta: kaikki maat, markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, kohtalainen luotettavuus,
+         * ei riskivaroituksia, ja lisäksi [cashSafe]. Järjestys: 12 kk ennustettu osinkotuotto (= kassavirta sijoitukselle).
+         */
+        fun cashFive() = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null, regions = WorldScreener.REGIONS.map { it.code }.toSet(),
+            minAnalysts = 3, includeInderes = true, count = 5, sortMode = SortMode.DIVIDEND,
+            minReliability = Reliability.Level.MEDIUM, cashMode = true)
+
+        /**
+         * Tyhmät riskit pois osinkokassavirrasta. Palauttaa syyn, miksi EI kelpaa (null = kelpaa):
+         * jako-osuus ≤ 80 % ennustetuloksesta, osinko katettu vapaalla kassavirralla (muut kuin rahoitusyhtiöt),
+         * EPS-ennusteen suunta ei laskeva, nettovelkaantumisaste ≤ 100 %, osinkotuotto ≤ 15 % (yli = yleensä kertaerä tai ansa).
+         */
+        fun cashRisk(a: Analysis): String? {
+            val k = KeyFigures.of(a)
+            val y = k.dividendYield ?: return "ei osinkoennustetta"
+            if (y <= 0) return "ei osinkoa"
+            if (y > 0.15) return "osinkotuotto yli 15 %"
+            val p = k.payout ?: return "jako-osuus ei laskettavissa"
+            if (p > 0.8) return "jako-osuus yli 80 %"
+            val fin = a.fundamentals?.finKind != Fundamentals.FinKind.NONE
+            if (!fin) {
+                val fy = k.fcfYield ?: return "kassavirta ei laskettavissa"
+                if (fy < y) return "osinko ei katettu kassavirralla"
+                if ((k.netGearing ?: return "velkaantumisaste puuttuu") > 1.0) return "velkaantumisaste yli 100 %"
+            }
+            val t = EpsTrend.of(a).level
+            if (t == EpsTrend.Level.DOWN || t == EpsTrend.Level.STRONG_DOWN) return "EPS-ennuste laskeva"
+            return null
+        }
     }
     /** Onko yksikin tunnuslukuraja asetettu. */
     val hasFigureLimits: Boolean get() = listOf(minDividendYield, minRoe, maxPe, maxPb, minExpected, maxNetGearing, minEpsGrowth, minEpsTrend).any { it != null }
@@ -167,6 +201,8 @@ data class ScreenResult(
     val dividendStopped: Boolean = false,
     /** Parempia kuin minä: montako voitti kaikki omat luvut (null = ei tässä tilassa). */
     val beatAll: Int? = null,
+    /** Parempia kuin minä: montako voitti kaikki paitsi yhden luvun. */
+    val beatNear: Int? = null,
 )
 
 /**
@@ -422,7 +458,15 @@ class WorldScreener(
                 settings.passesFigures(a)
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
-        val ordered = if (settings.beatMe) {
+        val ordered = if (settings.cashMode) {
+            ok.filter { ScreenSettings.cashRisk(it) == null }
+                .sortedByDescending { it.expected.dividendPart ?: 0.0 }
+                .map { a -> val k = KeyFigures.of(a)
+                    Ranked(0, a, note = "Osinkokassavirta ${ReturnModel.fmt1((k.dividendYield ?: 0.0) * 100)} % = " +
+                        "${String.format(java.util.Locale("fi", "FI"), "%.0f", (k.dividendYield ?: 0.0) * 10_000)} € vuodessa / 10 000 € · jako-osuus ${ReturnModel.pct0(k.payout ?: 0.0)}" +
+                        (k.fcfYield?.let { " · kassavirta kattaa ${ReturnModel.fmt1(it / (k.dividendYield ?: 1.0))}×" } ?: " · rahoitusyhtiö")) }
+                .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
+        } else if (settings.beatMe) {
             // Ensin kaikki omat luvut voittavat, sitten eniten voittavat; tasoissa tuotto-odotus
             val scored = ok.map { a -> a to settings.beats(a) }
             val n = scored.firstOrNull()?.second?.let { it.first.size + it.second.size } ?: 0
@@ -431,11 +475,19 @@ class WorldScreener(
                 .map { (a, b) ->
                     val note = if (b.second.isEmpty()) "🏆 Parempi kuin sinä kaikessa (${b.first.size}/$n)"
                         else "Parempi ${b.first.size}/$n: " + (b.first.joinToString().ifEmpty { "–" }) + " · ei: " + b.second.joinToString()
-                    Ranked(0, a, note = note)
+                    val group = when (b.second.size) {
+                        0 -> "🏆 Parempia kuin sinä kaikessa ($n/$n)"
+                        1 -> "🥈 Lähellä: parempia ${n - 1}/$n luvussa"
+                        else -> "Muut lähimmät"
+                    }
+                    Ranked(0, a, note = note, group = group)
                 }
                 .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
         } else Ranking.sort(ok, settings.sortMode).distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
         val beatAll = if (settings.beatMe) ordered.count { it.note?.startsWith("🏆") == true } else null
+        // Parempia kuin minä: kaikki täydet JA lähellä olevat (yksi luku jäljessä) näytetään aina, loput täydennetään määrään
+        val beatNear = if (settings.beatMe) ordered.count { it.group?.startsWith("🥈") == true } else null
+        val limit = maxOf(settings.count, (beatAll ?: 0) + (beatNear ?: 0))
         // Osinkoehto: haetaan osinkohistoriaa järjestyksessä, kunnes haluttu määrä löytyy (ei turhia hakuja)
         val picked = mutableListOf<Ranked>()
         val divFilter = settings.divMonths.isNotEmpty() || settings.divPerYear != null
@@ -443,7 +495,7 @@ class WorldScreener(
         val cal = runCatching { inderes.dividendCalendar() }.getOrDefault(emptyMap())
         var divStopped = false
         for (r in ordered) {
-            if (picked.size >= settings.count) break
+            if (picked.size >= limit) break
             // Ilman osinkoehtoa löydöt näytetään AINA: Yahoon pyyntörajoitus vain jättää osinkoaikataulun hakematta.
             // Osinkoehdon kanssa aikataulu on pakko tietää, joten rajoituksessa lopetetaan ja kerrotaan siitä.
             if (divFilter && yahoo.rateLimited) { divStopped = true; break }
@@ -465,7 +517,7 @@ class WorldScreener(
         val coveredCount = rows.count { it.analystRating != null } +
             analyses.count { a -> a.estimates.isNotEmpty() && rows.firstOrNull { it.symbol == a.holding.symbol }?.analystRating == null }
         ScreenResult(best, ranked, rows.size, coveredCount, toAnalyze.size, analyses.size, ordered.size, yahoo.rateLimited, failed.toList(),
-            dividendChecked = if (divFilter) checked else null, dividendStopped = divStopped, beatAll = beatAll)
+            dividendChecked = if (divFilter) checked else null, dividendStopped = divStopped, beatAll = beatAll, beatNear = beatNear)
     }
 
     /** Vanha rajapinta (oletusasetukset, palauttaa vain parhaat). */

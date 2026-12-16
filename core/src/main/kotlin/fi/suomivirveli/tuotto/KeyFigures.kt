@@ -46,6 +46,10 @@ data class KeyFigures(
     val netGearing: Double? = null,
     /** true = nettovelkaantumisaste on ennuste (Inderes); false = viimeisin tase (Yahoo), koska ennustetta ei ole. */
     val netGearingForward: Boolean = false,
+    /** Kassavirtamuunto = toteutunut vapaa kassavirta / nettotulos (12 kk); vain muille kuin rahoitusyhtiöille. */
+    val cashConversion: Double? = null,
+    /** Arvioitu vapaa kassavirtatuotto = ennuste-E/P × kassavirtamuunto (enintään 1,5). */
+    val fcfYield: Double? = null,
 ) {
     /** Jako-osuus = osinko / EPS (12 kk ennusteet). */
     val payout: Double? get() = if (dps != null && eps != null && eps > 0) dps / eps else null
@@ -121,11 +125,17 @@ data class KeyFigures(
             val ebit = year?.let { rev.ebit[it] }
             val ebitMargin = if (ebit != null && revenue != null && revenue > 0) ebit / revenue else f?.operatingMargins
 
+            // Kassavirtamuunto: vapaa kassavirta ja nettotulos samassa (tilinpäätös)valuutassa, joten suhde on valuutaton
+            val ni = if (f != null && f.profitMargins != null && f.totalRevenue != null && f.profitMargins > 0 && f.totalRevenue > 0)
+                f.profitMargins * f.totalRevenue else null
+            val conv = if (f?.finKind == Fundamentals.FinKind.NONE && ni != null) f.freeCashflow?.let { it / ni } else null
+            val fcfY = if (conv != null && pe != null && pe > 0) conv.coerceAtMost(1.5) / pe else null
             return KeyFigures(a.expected.dividendPart, pb, roe, roeFwd, pe,
                 eps, f?.currency ?: a.estimates.firstOrNull()?.currency, peg,
                 revenue, year ?: yYear, revCur, revGrowth, ebit, ebitMargin, dps,
                 f?.epsRevision90d, f?.revisionsUp30, f?.revisionsDown30, maxOf(f?.analystCount ?: 0, f?.epsAnalysts ?: 0).takeIf { it > 0 }, g,
-                pbForward = bvFwd != null && price != null, netGearing = gearFwd ?: gearNow, netGearingForward = gearFwd != null)
+                pbForward = bvFwd != null && price != null, netGearing = gearFwd ?: gearNow, netGearingForward = gearFwd != null,
+                cashConversion = conv, fcfYield = fcfY)
         }
 
         /** Iso luku luettavaksi: 13,6 mrd EUR / 726 milj. EUR. */

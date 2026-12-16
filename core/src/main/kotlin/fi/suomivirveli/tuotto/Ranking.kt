@@ -23,7 +23,9 @@ enum class SortMode(val label: String) {
 }
 
 /** Järjestetty rivi: sija, analyysi ja yhdistelmässä keskimääräinen sija. */
-data class Ranked(val rank: Int, val analysis: Analysis, val avgRank: Double? = null, val note: String? = null)
+data class Ranked(val rank: Int, val analysis: Analysis, val avgRank: Double? = null, val note: String? = null,
+    /** Ryhmän otsikko listalla (esim. parempia kaikessa / lähellä); null = ei ryhmiä. */
+    val group: String? = null)
 
 object Ranking {
     /** Monitekijämallin tekijät: (nimi, arvo, isompi parempi). */
