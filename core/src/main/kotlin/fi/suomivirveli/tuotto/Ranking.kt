@@ -23,7 +23,7 @@ enum class SortMode(val label: String) {
 }
 
 /** Järjestetty rivi: sija, analyysi ja yhdistelmässä keskimääräinen sija. */
-data class Ranked(val rank: Int, val analysis: Analysis, val avgRank: Double? = null)
+data class Ranked(val rank: Int, val analysis: Analysis, val avgRank: Double? = null, val note: String? = null)
 
 object Ranking {
     /** Monitekijämallin tekijät: (nimi, arvo, isompi parempi). */
@@ -101,6 +101,7 @@ object Ranking {
 
     /** Lyhyt selite kortille: millä luvulla yhtiö on järjestetty. */
     fun note(r: Ranked, mode: SortMode, today: LocalDate = LocalDate.now()): String? {
+        r.note?.let { return it }
         val k = KeyFigures.of(r.analysis, today)
         return when (mode) {
             SortMode.EXPECTED -> null

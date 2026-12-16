@@ -119,3 +119,28 @@ class FinancialGearingTest {
         assertFalse(ScreenSettings(maxNetGearing = 0.5).passesFigures(bank))
     }
 }
+
+class BeatMeTest {
+    private fun a(name: String, pe: Double, pb: Double): Analysis {
+        val f = Fundamentals(name, price = 10.0, currency = "EUR", forwardPe = pe, priceToBook = pb,
+            debtToEquity = 10.0, totalDebt = 10.0, totalCash = 100.0)
+        return ReturnModel.analyze(Holding(name, name, name), f)
+    }
+
+    @Test fun overridesEverythingAndKeepsMyFigures() {
+        val my = MyFigures(roe = 0.195, pe = 5.4, pb = 1.1, dividendYield = 0.041, netGearing = -0.028)
+        val user = ScreenSettings(regions = setOf("fi"), maxPe = 3.0, bestMode = false, beatMe = true, my = my)
+        val e = user.effective()
+        assertTrue(e.beatMe); assertEquals(my, e.my)
+        assertEquals(WorldScreener.REGIONS.size, e.regions.size)
+        assertFalse(e.hasFigureLimits)
+    }
+
+    @Test fun beatsComparesOnlyGivenFigures() {
+        val s = ScreenSettings(beatMe = true, my = MyFigures(pe = 10.0, pb = 2.0))
+        val (yes, no) = s.beats(a("Halpa", 5.0, 6.0))   // ennuste-P/B = 10 / (1,67 + 2) ≈ 2,7
+        assertEquals(listOf("P/E"), yes)
+        assertEquals(listOf("P/B"), no)
+        assertTrue(ScreenSettings(beatMe = true).beats(a("X", 5.0, 1.0)).let { it.first.isEmpty() && it.second.isEmpty() })
+    }
+}

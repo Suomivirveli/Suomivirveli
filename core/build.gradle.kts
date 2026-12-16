@@ -24,5 +24,6 @@ tasks.test {
     systemProperty("live", providers.gradleProperty("live").orNull ?: "false")
     providers.gradleProperty("screen").orNull?.let { systemProperty("screen", it) }
     providers.gradleProperty("pbsyms").orNull?.let { systemProperty("pbsyms", it) }
+    providers.gradleProperty("my").orNull?.let { systemProperty("my", it) }
     testLogging { showStandardStreams = true }
 }

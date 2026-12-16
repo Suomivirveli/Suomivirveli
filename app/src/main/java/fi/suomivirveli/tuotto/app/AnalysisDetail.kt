@@ -297,11 +297,33 @@ fun WorldScreenCard(
         Column(Modifier.padding(14.dp)) {
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode)) }) {
-                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode, beatMe = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it, beatMe = false)) }, enabled = !s.running)
                 Text("⭐ Parhaat 5 tutkituilla tekijöillä (ohittaa kaikki muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
-            if (st.bestMode) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(beatMe = !st.beatMe, bestMode = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.beatMe, onCheckedChange = { onSettings(st.copy(beatMe = it, bestMode = false)) }, enabled = !s.running)
+                Text("🏆 Etsi parempia kuin minä (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            if (st.beatMe) {
+                Text("Omat lukuni (\"sinä yhtiönä\"; tallentuvat vain tähän puhelimeen, tyhjä = ei vertailla)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                val m = st.my
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LimitField("ROE %", m.roe, percent = true, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(roe = it))) }
+                    LimitField("P/E", m.pe, percent = false, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(pe = it))) }
+                    LimitField("P/B", m.pb, percent = false, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(pb = it))) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LimitField("Osinkotuotto %", m.dividendYield, percent = true, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(dividendYield = it))) }
+                    LimitField("Nettovelkaant. %", m.netGearing, percent = true, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(netGearing = it))) }
+                }
+                Text("Haku: koko maailma, markkina-arvo ≥ 300 milj. $, ≥ 2 analyytikkoa tai Inderes, ei riskivaroituksia. " +
+                    "Yhtiön luvut ovat ennusteita (ROE ja P/B ennustevuoden omasta pääomasta, P/E ja osinko 12 kk ennuste). " +
+                    "Ensin 🏆 yhtiöt, jotka ovat parempia JOKAISELLA luvullasi, tuotto-odotuksen mukaan; jos niitä on alle 10, " +
+                    "lista täydennetään lähimmillä (eniten lukujasi voittavat), ja kortissa näkyy, missä ne jäävät jälkeen.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (st.bestMode) {
                 Text("Koko maailma (${WorldScreener.REGIONS.size} maata), markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, " +
                     "vähintään kohtalainen luotettavuus, ei riskivaroituksia. Järjestys viiden tutkitun tuottotekijän keskisijalla, kaikki ennusteista: " +
                     "arvo (ennusteen tulostuotto E/P – Greenblattin Magic Formula), laatu (ennuste-ROE – Magic Formula, Quality Minus Junk), " +
@@ -383,6 +405,10 @@ fun WorldScreenCard(
                         }
                     }
                     s.result?.let { r ->
+                        r.beatAll?.let { n -> Text(if (n > 0) "🏆 $n yhtiötä on parempia kuin sinä kaikilla luvuillasi." +
+                            (if (n < rankedList.size) " Loput listalla ovat lähimmät." else "")
+                            else "Yksikään yhtiö ei ole parempi kuin sinä kaikilla luvuillasi. Listalla ovat lähimmät: kortissa näkyy, millä luvuilla ne voittavat ja millä eivät.",
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         if (rankedList.isEmpty()) Text(
                             when {
                                 r.eligible == 0 -> "Ei löytynyt yhtään yhtiötä: analysoiduista ${fmtInt(r.analyzed)} yhtiöstä yksikään ei täyttänyt " +
@@ -403,7 +429,7 @@ fun WorldScreenCard(
                     }
                     s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Button(onClick = onRun, enabled = st.regions.isNotEmpty()) {
-                        Text(if (s.results.isEmpty()) (if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
+                        Text(if (s.results.isEmpty()) (if (st.beatMe) "Etsi parempia kuin minä" else if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
                     }
                 }
             }

@@ -144,6 +144,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putBoolean("scr_divpay", s.divByPayment)
             .putString("scr_epstrend", s.minEpsTrend?.name)
             .putBoolean("scr_best", s.bestMode)
+            .putBoolean("scr_beatme", s.beatMe)
+            .putString("scr_my", listOf(s.my.roe, s.my.pe, s.my.pb, s.my.dividendYield, s.my.netGearing).joinToString(";") { it?.toString() ?: "" })
             .putString("scr_lim", listOf(s.minDividendYield, s.minRoe, s.maxPe, s.maxPb, s.minExpected, s.maxNetGearing, s.minEpsGrowth).joinToString(";") { it?.toString() ?: "" })
             .apply()
     }
@@ -164,6 +166,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             divPerYear = prefs.getInt("scr_divf", 0).takeIf { it > 0 },
             divByPayment = prefs.getBoolean("scr_divpay", false),
             bestMode = prefs.getBoolean("scr_best", false),
+            beatMe = prefs.getBoolean("scr_beatme", false),
+            my = prefs.getString("scr_my", "")!!.split(";").map { it.toDoubleOrNull() }.let { v ->
+                fi.suomivirveli.tuotto.MyFigures(v.getOrNull(0), v.getOrNull(1), v.getOrNull(2), v.getOrNull(3), v.getOrNull(4)) },
             minDividendYield = lim.getOrNull(0), minRoe = lim.getOrNull(1), maxPe = lim.getOrNull(2),
             maxPb = lim.getOrNull(3), minExpected = lim.getOrNull(4), maxNetGearing = lim.getOrNull(5), minEpsGrowth = lim.getOrNull(6),
             minEpsTrend = prefs.getString("scr_epstrend", null)?.let { n -> runCatching { fi.suomivirveli.tuotto.EpsTrend.Level.valueOf(n) }.getOrNull() },

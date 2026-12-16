@@ -22,6 +22,17 @@ data class Region(val code: String, val name: String, val exchanges: List<String
                   val nordic: Boolean = false, val minorUnits: Boolean = false)
 
 /** Maailmanhaun säädettävät asetukset. */
+/** Käyttäjän oma "sinä yhtiönä" -tunnuslukusarja vertailuun (desimaaleina; null = ei vertailla). */
+data class MyFigures(
+    val roe: Double? = null,
+    val pe: Double? = null,
+    val pb: Double? = null,
+    val dividendYield: Double? = null,
+    val netGearing: Double? = null,
+) {
+    val isEmpty: Boolean get() = listOf(roe, pe, pb, dividendYield, netGearing).all { it == null }
+}
+
 data class ScreenSettings(
     /** Markkina-arvon alaraja, USD. */
     val minCapUsd: Double = 2e9,
@@ -59,9 +70,33 @@ data class ScreenSettings(
     val minEpsTrend: EpsTrend.Level? = null,
     /** "Parhaat 5": ohittaa kaikki muut asetukset ja käyttää [bestFive]-asetuksia. */
     val bestMode: Boolean = false,
+    /** "Parempia kuin minä": ohittaa muut asetukset; yhtiön on oltava parempi kuin [my] jokaisella annetulla luvulla. */
+    val beatMe: Boolean = false,
+    /** Käyttäjän omat tunnusluvut (vain puhelimessa, ei koodissa). */
+    val my: MyFigures = MyFigures(),
 ) {
-    /** Asetukset, joilla haku oikeasti ajetaan: parhaat 5 -tilassa kiinteät, muuten nämä. */
-    fun effective(): ScreenSettings = if (bestMode) bestFive() else this
+    /** Asetukset, joilla haku oikeasti ajetaan: parhaat 5 / parempia kuin minä -tilassa kiinteät, muuten nämä. */
+    fun effective(): ScreenSettings = when {
+        beatMe -> beatMeSettings(my)
+        bestMode -> bestFive()
+        else -> this
+    }
+
+    /** Montako annetuista omista luvuista yhtiö ylittää, ja mitkä. */
+    fun beats(a: Analysis): Pair<List<String>, List<String>> {
+        val k = KeyFigures.of(a)
+        val yes = mutableListOf<String>(); val no = mutableListOf<String>()
+        fun chk(name: String, mine: Double?, v: Double?, higher: Boolean) {
+            if (mine == null) return
+            if (v != null && (if (higher) v > mine else v < mine)) yes += name else no += name
+        }
+        chk("ROE", my.roe, k.roe, true)
+        chk("P/E", my.pe, k.forwardPe?.takeIf { it > 0 }, false)
+        chk("P/B", my.pb, k.priceToBook?.takeIf { it > 0 }, false)
+        chk("osinko", my.dividendYield, k.dividendYield, true)
+        chk("nettovelka", my.netGearing, k.netGearing, false)
+        return yes to no
+    }
 
     companion object {
         /**
@@ -72,6 +107,15 @@ data class ScreenSettings(
         fun bestFive() = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null, regions = WorldScreener.REGIONS.map { it.code }.toSet(),
             minAnalysts = 3, includeInderes = true, count = 5, sortMode = SortMode.SMART,
             minReliability = Reliability.Level.MEDIUM, bestMode = true)
+
+        /**
+         * Parempia kuin minä: kaikki maat, markkina-arvo ≥ 300 milj. $, ≥ 2 analyytikkoa tai Inderes, vähintään kohtalainen
+         * luotettavuus, ei riskivaroituksia, 10 parasta tuotto-odotuksen mukaan. Ensin ne, jotka voittavat KAIKKI omat luvut;
+         * jos niitä on vähemmän kuin 10, loput lähimmät (eniten voitettuja lukuja) merkittyinä.
+         */
+        fun beatMeSettings(my: MyFigures) = ScreenSettings(minCapUsd = 3e8, maxCapUsd = null,
+            regions = WorldScreener.REGIONS.map { it.code }.toSet(), minAnalysts = 2, includeInderes = true, count = 10,
+            sortMode = SortMode.EXPECTED, minReliability = Reliability.Level.MEDIUM, beatMe = true, my = my)
     }
     /** Onko yksikin tunnuslukuraja asetettu. */
     val hasFigureLimits: Boolean get() = listOf(minDividendYield, minRoe, maxPe, maxPb, minExpected, maxNetGearing, minEpsGrowth, minEpsTrend).any { it != null }
@@ -121,6 +165,8 @@ data class ScreenResult(
     val dividendChecked: Int? = null,
     /** Osinkoehdon tarkistus jäi kesken Yahoon pyyntörajoituksen takia. */
     val dividendStopped: Boolean = false,
+    /** Parempia kuin minä: montako voitti kaikki omat luvut (null = ei tässä tilassa). */
+    val beatAll: Int? = null,
 )
 
 /**
@@ -376,7 +422,20 @@ class WorldScreener(
                 settings.passesFigures(a)
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
-        val ordered = Ranking.sort(ok, settings.sortMode).distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
+        val ordered = if (settings.beatMe) {
+            // Ensin kaikki omat luvut voittavat, sitten eniten voittavat; tasoissa tuotto-odotus
+            val scored = ok.map { a -> a to settings.beats(a) }
+            val n = scored.firstOrNull()?.second?.let { it.first.size + it.second.size } ?: 0
+            scored.sortedWith(compareByDescending<Pair<Analysis, Pair<List<String>, List<String>>>> { it.second.first.size }
+                .thenByDescending { it.first.expected.total ?: -1.0 })
+                .map { (a, b) ->
+                    val note = if (b.second.isEmpty()) "🏆 Parempi kuin sinä kaikessa (${b.first.size}/$n)"
+                        else "Parempi ${b.first.size}/$n: " + (b.first.joinToString().ifEmpty { "–" }) + " · ei: " + b.second.joinToString()
+                    Ranked(0, a, note = note)
+                }
+                .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
+        } else Ranking.sort(ok, settings.sortMode).distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
+        val beatAll = if (settings.beatMe) ordered.count { it.note?.startsWith("🏆") == true } else null
         // Osinkoehto: haetaan osinkohistoriaa järjestyksessä, kunnes haluttu määrä löytyy (ei turhia hakuja)
         val picked = mutableListOf<Ranked>()
         val divFilter = settings.divMonths.isNotEmpty() || settings.divPerYear != null
@@ -406,7 +465,7 @@ class WorldScreener(
         val coveredCount = rows.count { it.analystRating != null } +
             analyses.count { a -> a.estimates.isNotEmpty() && rows.firstOrNull { it.symbol == a.holding.symbol }?.analystRating == null }
         ScreenResult(best, ranked, rows.size, coveredCount, toAnalyze.size, analyses.size, ordered.size, yahoo.rateLimited, failed.toList(),
-            dividendChecked = if (divFilter) checked else null, dividendStopped = divStopped)
+            dividendChecked = if (divFilter) checked else null, dividendStopped = divStopped, beatAll = beatAll)
     }
 
     /** Vanha rajapinta (oletusasetukset, palauttaa vain parhaat). */
