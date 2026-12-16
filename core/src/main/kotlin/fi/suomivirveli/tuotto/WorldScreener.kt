@@ -519,8 +519,9 @@ class WorldScreener(
             ok.filter { ScreenSettings.cashRisk(it, settings) == null }
                 .sortedByDescending { it.expected.dividendPart ?: 0.0 }
                 .map { a -> val k = KeyFigures.of(a)
-                    Ranked(0, a, note = "Osinkokassavirta ${ReturnModel.fmt1((k.dividendYield ?: 0.0) * 100)} % = " +
-                        "${String.format(java.util.Locale("fi", "FI"), "%.0f", (k.dividendYield ?: 0.0) * 10_000)} € vuodessa / 10 000 € · jako-osuus ${ReturnModel.pct0(k.payout ?: 0.0)} (ennusteet)") }
+                    val nb = '\u00A0'   // sitova väli: luku ja yksikkö samalla rivillä
+                    Ranked(0, a, note = "Osinkotuotto ${ReturnModel.fmt1((k.dividendYield ?: 0.0) * 100)}${nb}% · " +
+                        "jako-osuus ${ReturnModel.pct0(k.payout ?: 0.0).replace(' ', nb)}") }
                 .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
         } else if (settings.beatMe) {
             // Ensin kaikki omat luvut voittavat, sitten eniten voittavat; tasoissa tuotto-odotus

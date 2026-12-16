@@ -341,7 +341,7 @@ fun WorldScreenCard(
                 }
             }
             if (st.cashMode) {
-                Text("Kassavirta sinulle = 12 kk ennustettu osinko (näkyy myös euroina vuodessa 10 000 € sijoitukselle). " +
+                Text("Kassavirta sinulle = 12 kk ennustettu osinko. " +
                     "Haku: koko maailma, ≥ 3 analyytikkoa tai Inderes, ei ennusteisiin perustuvia riskivaroituksia. " +
                     "Jako-osuus = ennusteosinko / ennuste-EPS; velkaantumisaste = Inderesin ennuste, varalla viimeisin tase (ei rahoitusyhtiöille); " +
                     "osinkotuoton yläraja karsii kertaerät ja ansat. Toteutunutta tulosta, kassavirtaa tai kurssikehitystä ei käytetä.",
@@ -438,13 +438,15 @@ fun WorldScreenCard(
                                 Text(listOfNotNull("Luotettavuus: ${rel.level.label}",
                                     tr.level.takeIf { it != fi.suomivirveli.tuotto.EpsTrend.Level.UNKNOWN }?.let { "EPS-ennuste: ${it.label}" }).joinToString(" · "),
                                     fontSize = 11.sp, color = reliabilityColor(rel.level))
-                                fi.suomivirveli.tuotto.Ranking.note(r, st.effective().sortMode)?.let {
-                                    Text("▲ $it", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                }
                             }
                             Text(a.expected.total?.let { ReturnModel.pct(it) } ?: "–", color = returnColor(a.expected.total), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(6.dp))
                             OutlinedButton(onClick = { onOpen(a) }) { Text("Analyysi", fontSize = 12.sp) }
+                        }
+                        // Perustelu koko kortin levyisenä rivin alle (kapeassa palstassa luvut katkesivat)
+                        fi.suomivirveli.tuotto.Ranking.note(r, st.effective().sortMode)?.let {
+                            Text(if (it.startsWith("🏆")) it else "▲ $it", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth().padding(start = 28.dp, bottom = 4.dp))
                         }
                     }
                     s.result?.let { r ->
