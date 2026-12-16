@@ -26,7 +26,7 @@ import java.io.File
 /** Maailmanhaun tulos: salkussa oleva löytö näytetään ja merkitään; tyhjä tulos selitetään. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w400dp-h1600dp-night-xhdpi")
+@Config(sdk = [34], qualifiers = "w400dp-h2600dp-night-xhdpi")
 class WorldResultScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -47,12 +47,15 @@ class WorldResultScreenshotTest {
                 Column(Modifier.background(MaterialTheme.colorScheme.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     WorldScreenCard(found, onRun = {}, onCancel = {}, onOpen = {}, owned = setOf("OLVAS.HE"))
                     WorldScreenCard(empty, onRun = {}, onCancel = {}, onOpen = {})
+                    WorldScreenCard(ScreenState(settings = ScreenSettings(regions = setOf("fi"), bestMode = true)), onRun = {}, onCancel = {}, onOpen = {})
                 }
             }
         }
         rule.waitForIdle()
         assertEquals(1, rule.onAllNodesWithText("📁 Salkussa").fetchSemanticsNodes().size)
         assertEquals(1, rule.onAllNodesWithText("Ei löytynyt yhtään yhtiötä", substring = true).fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodesWithText("Etsi parhaat 5").fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodesWithText("Koko maailma", substring = true).fetchSemanticsNodes().size)
         val dir = System.getProperty("screenshotDir") ?: return
         lateinit var bmp: Bitmap
         rule.runOnUiThread {

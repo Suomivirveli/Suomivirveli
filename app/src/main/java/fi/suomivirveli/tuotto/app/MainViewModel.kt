@@ -143,6 +143,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putInt("scr_divf", s.divPerYear ?: 0)
             .putBoolean("scr_divpay", s.divByPayment)
             .putString("scr_epstrend", s.minEpsTrend?.name)
+            .putBoolean("scr_best", s.bestMode)
             .putString("scr_lim", listOf(s.minDividendYield, s.minRoe, s.maxPe, s.maxPb, s.minExpected, s.maxNetGearing, s.minEpsGrowth).joinToString(";") { it?.toString() ?: "" })
             .apply()
     }
@@ -162,6 +163,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             divMonths = prefs.getString("scr_divm", "")!!.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet(),
             divPerYear = prefs.getInt("scr_divf", 0).takeIf { it > 0 },
             divByPayment = prefs.getBoolean("scr_divpay", false),
+            bestMode = prefs.getBoolean("scr_best", false),
             minDividendYield = lim.getOrNull(0), minRoe = lim.getOrNull(1), maxPe = lim.getOrNull(2),
             maxPb = lim.getOrNull(3), minExpected = lim.getOrNull(4), maxNetGearing = lim.getOrNull(5), minEpsGrowth = lim.getOrNull(6),
             minEpsTrend = prefs.getString("scr_epstrend", null)?.let { n -> runCatching { fi.suomivirveli.tuotto.EpsTrend.Level.valueOf(n) }.getOrNull() },

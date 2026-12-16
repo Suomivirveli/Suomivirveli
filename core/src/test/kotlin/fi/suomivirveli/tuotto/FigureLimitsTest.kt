@@ -78,3 +78,34 @@ class FigureLimitsTest {
         assertTrue(ScreenSettings(maxPb = 1.0).hasFigureLimits)
     }
 }
+
+class BestFiveTest {
+    private fun a(name: String, total: Double, pe: Double, pb: Double, de: Double, debt: Double, cash: Double): Analysis {
+        val f = Fundamentals(name, price = 10.0, currency = "EUR", forwardPe = pe, priceToBook = pb,
+            debtToEquity = de, totalDebt = debt, totalCash = cash)
+        val b = ReturnModel.analyze(Holding(name, name, name), f)
+        return b.copy(expected = b.expected.copy(total = total, dividendPart = 0.0))
+    }
+
+    @Test fun overridesEverything() {
+        val user = ScreenSettings(minCapUsd = 5e7, regions = setOf("fi"), count = 2, minDividendYield = 0.08, maxPe = 5.0,
+            divMonths = setOf(3), sortMode = SortMode.DIVIDEND, bestMode = true)
+        val e = user.effective()
+        assertEquals(5, e.count)
+        assertEquals(SortMode.SMART, e.sortMode)
+        assertEquals(WorldScreener.REGIONS.size, e.regions.size)
+        assertFalse(e.hasFigureLimits)
+        assertTrue(e.divMonths.isEmpty())
+        assertEquals(user.copy(bestMode = false), user.copy(bestMode = false).effective())   // ilman rastia ennallaan
+    }
+
+    @Test fun smartRanksAllFactors() {
+        // Halpa, laadukas, velaton ja hyvä tuotto-odotus voittaa pelkän korkean tuotto-odotuksen
+        val good = a("Hyvä", 0.15, 8.0, 1.5, 20.0, 100.0, 200.0)
+        val hype = a("Kallis", 0.20, 40.0, 10.0, 200.0, 1000.0, 0.0)
+        val mid = a("Keski", 0.12, 15.0, 3.0, 80.0, 400.0, 100.0)
+        val r = Ranking.sort(listOf(hype, mid, good), SortMode.SMART)
+        assertEquals("Hyvä", r.first().analysis.holding.name)
+        assertEquals(3, r.size)
+    }
+}

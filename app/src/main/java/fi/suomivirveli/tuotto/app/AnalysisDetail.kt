@@ -14,6 +14,7 @@ import fi.suomivirveli.tuotto.ScreenSettings
 import fi.suomivirveli.tuotto.WorldScreener
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -295,6 +296,19 @@ fun WorldScreenCard(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode)) }) {
+                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it)) }, enabled = !s.running)
+                Text("⭐ Parhaat 5 tutkituilla tekijöillä (ohittaa kaikki muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            if (st.bestMode) {
+                Text("Koko maailma (${WorldScreener.REGIONS.size} maata), markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, " +
+                    "vähintään kohtalainen luotettavuus, ei riskivaroituksia. Järjestys viiden tutkitun tuottotekijän keskisijalla, kaikki ennusteista: " +
+                    "arvo (ennusteen tulostuotto E/P – Greenblattin Magic Formula), laatu (ennuste-ROE – Magic Formula, Quality Minus Junk), " +
+                    "ennustemuutokset (EPS-ennusteen muutos 90 pv), tase (matala nettovelkaantumisaste) ja tuotto-odotus. " +
+                    "Omat hakuasetuksesi säilyvät ja palaavat käyttöön, kun poistat rastin.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
             val size = capText(st.minCapUsd) + (st.maxCapUsd?.let { " – " + capText(it) } ?: "+")
             Text("Haku: $size · ${st.regions.size} maata · ≥${st.minAnalysts} analyytikkoa" +
                 (if (st.includeInderes) " tai Inderes" else "") + " · ${st.count} parasta" +
@@ -310,6 +324,7 @@ fun WorldScreenCard(
             if (showSettings && !s.running) {
                 ScreenSettingsPanel(st, onSettings)
                 Spacer(Modifier.height(8.dp))
+            }
             }
             when {
                 s.running -> {
@@ -358,7 +373,7 @@ fun WorldScreenCard(
                                 Text(listOfNotNull("Luotettavuus: ${rel.level.label}",
                                     tr.level.takeIf { it != fi.suomivirveli.tuotto.EpsTrend.Level.UNKNOWN }?.let { "EPS-ennuste: ${it.label}" }).joinToString(" · "),
                                     fontSize = 11.sp, color = reliabilityColor(rel.level))
-                                fi.suomivirveli.tuotto.Ranking.note(r, st.sortMode)?.let {
+                                fi.suomivirveli.tuotto.Ranking.note(r, st.effective().sortMode)?.let {
                                     Text("▲ $it", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
@@ -378,7 +393,7 @@ fun WorldScreenCard(
                                     "ei osunut valittuihin kuukausiin / osinkomäärään."
                                 else -> "Ei näytettäviä yhtiöitä."
                             }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WarnColor)
-                        else if (r.dividendStopped) Text("⚠ Osinkoaikataulun tarkistus jäi kesken (Yahoon pyyntörajoitus): listalla voi olla vähemmän kuin ${st.count}.",
+                        else if (r.dividendStopped) Text("⚠ Osinkoaikataulun tarkistus jäi kesken (Yahoon pyyntörajoitus): listalla voi olla vähemmän kuin ${st.effective().count}.",
                             fontSize = 12.sp, color = WarnColor)
                         Text("Seulottu ${fmtInt(r.scanned)} yhtiötä · seurannassa ${fmtInt(r.covered)} · analysoitu ${fmtInt(r.analyzed)}/${fmtInt(r.toAnalyze)} · ehdot täyttää ${fmtInt(r.eligible)}",
                             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -388,7 +403,7 @@ fun WorldScreenCard(
                     }
                     s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Button(onClick = onRun, enabled = st.regions.isNotEmpty()) {
-                        Text(if (s.results.isEmpty()) "Etsi ${st.count} parasta" else "Hae uudelleen")
+                        Text(if (s.results.isEmpty()) (if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
                     }
                 }
             }

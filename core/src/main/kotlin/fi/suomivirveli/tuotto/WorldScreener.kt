@@ -57,7 +57,22 @@ data class ScreenSettings(
     val minEpsGrowth: Double? = null,
     /** EPS-ennusteen suunta vähintään (null = mikä tahansa). */
     val minEpsTrend: EpsTrend.Level? = null,
+    /** "Parhaat 5": ohittaa kaikki muut asetukset ja käyttää [bestFive]-asetuksia. */
+    val bestMode: Boolean = false,
 ) {
+    /** Asetukset, joilla haku oikeasti ajetaan: parhaat 5 -tilassa kiinteät, muuten nämä. */
+    fun effective(): ScreenSettings = if (bestMode) bestFive() else this
+
+    companion object {
+        /**
+         * Parhaat 5: kaikki maat, markkina-arvo ≥ 1 mrd $ (riittävä likviditeetti ja analyytikkoseuranta),
+         * ≥ 3 analyytikkoa tai Inderes, vähintään kohtalainen luotettavuus, ei riskivaroituksia,
+         * järjestys tutkituilla tekijöillä (SortMode.SMART). Käyttäjän muut rajat eivät vaikuta.
+         */
+        fun bestFive() = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null, regions = WorldScreener.REGIONS.map { it.code }.toSet(),
+            minAnalysts = 3, includeInderes = true, count = 5, sortMode = SortMode.SMART,
+            minReliability = Reliability.Level.MEDIUM, bestMode = true)
+    }
     /** Onko yksikin tunnuslukuraja asetettu. */
     val hasFigureLimits: Boolean get() = listOf(minDividendYield, minRoe, maxPe, maxPb, minExpected, maxNetGearing, minEpsGrowth, minEpsTrend).any { it != null }
 
@@ -270,10 +285,11 @@ class WorldScreener(
 
     /** Uusi rajapinta: kattava ja säädettävä haku. */
     suspend fun search(
-        settings: ScreenSettings = ScreenSettings(),
+        requested: ScreenSettings = ScreenSettings(),
         fairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
         onProgress: (Progress) -> Unit = {},
     ): ScreenResult = withContext(Dispatchers.IO) {
+        val settings = requested.effective()
         val regions = REGIONS.filter { it.code in settings.regions }
         if (regions.isEmpty()) throw IllegalArgumentException("Valitse vähintään yksi maa.")
         val gate = Semaphore(4)
