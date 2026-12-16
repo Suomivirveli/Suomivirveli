@@ -257,10 +257,6 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
         }
 
         Text("Maat (${st.regions.size}/${WorldScreener.REGIONS.size})", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        Text("Poliittiset riskit pois kaikista hauista: mukana vain yhtiöt, joiden kotimaa on MSCI:n kehittynyt markkina " +
-            "(ei Hongkongia eikä Israelia). Kiinalaiset, intialaiset, brasilialaiset ym. yhtiöt karsitaan myös USA:n ja muiden " +
-            "pörssien listoilta kotimaan perusteella. ADR-osakkeet pois (ADR-maksut syövät tuottoa): ulkomainen yhtiö näytetään vain " +
-            "kotipörssin listauksella.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val all = WorldScreener.REGIONS.map { it.code }.toSet()
             val nordic = WorldScreener.REGIONS.filter { it.nordic }.map { it.code }.toSet()
@@ -315,12 +311,40 @@ fun WorldScreenCard(
                 androidx.compose.material3.Checkbox(checked = st.cashMode, onCheckedChange = { onSettings(st.copy(cashMode = it, bestMode = false, beatMe = false)) }, enabled = !s.running)
                 Text("💶 5 parasta kassavirtaa sijoitukselle (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
+            // Valinnaiset kriteerit: koskevat kaikkia hakuja
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(noPolitical = !st.noPolitical)) }) {
+                androidx.compose.material3.Checkbox(checked = st.noPolitical, onCheckedChange = { onSettings(st.copy(noPolitical = it)) }, enabled = !s.running)
+                Text("Poliittiset riskit pois (vain MSCI:n kehittyneiden markkinoiden yhtiöt, ei Hongkongia eikä Israelia; kotimaan mukaan)", fontSize = 12.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(noAdr = !st.noAdr)) }) {
+                androidx.compose.material3.Checkbox(checked = st.noAdr, onCheckedChange = { onSettings(st.copy(noAdr = it)) }, enabled = !s.running)
+                Text("ADR-osakkeet pois (yhtiö näytetään kotipörssin listauksella)", fontSize = 12.sp)
+            }
+            if (st.cashMode || st.beatMe || st.bestMode) {
+                val defCap = st.copy(modeMinCapUsd = null).effective().minCapUsd
+                LimitField("Markkina-arvo ≥ milj. $ (tyhjä = ${(defCap / 1e6).toLong()})", st.modeMinCapUsd?.let { it / 1e6 }, percent = false,
+                    Modifier.fillMaxWidth()) { onSettings(st.copy(modeMinCapUsd = it?.let { v -> v * 1e6 })) }
+            }
+            if (st.cashMode) {
+                Text("Rajat (kaikki ennusteista, tyhjä = ei rajaa):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LimitField("Jako-osuus ≤ %", st.cashMaxPayout, percent = true, Modifier.weight(1f)) { onSettings(st.copy(cashMaxPayout = it)) }
+                    LimitField("Osinkotuotto ≤ %", st.cashMaxYield, percent = true, Modifier.weight(1f)) { onSettings(st.copy(cashMaxYield = it)) }
+                    LimitField("Velkaant. ≤ %", st.cashMaxGearing, percent = true, Modifier.weight(1f)) { onSettings(st.copy(cashMaxGearing = it)) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(cashEpsNotFalling = !st.cashEpsNotFalling)) }) {
+                    androidx.compose.material3.Checkbox(checked = st.cashEpsNotFalling, onCheckedChange = { onSettings(st.copy(cashEpsNotFalling = it)) }, enabled = !s.running)
+                    Text("EPS-ennusteen suunta ei laskeva", fontSize = 12.sp)
+                }
+            }
             if (st.cashMode) {
                 Text("Kassavirta sinulle = 12 kk ennustettu osinko (näkyy myös euroina vuodessa 10 000 € sijoitukselle). " +
-                    "Haku: koko maailma, markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, ei riskivaroituksia, ei poliittisia riskejä (vain kehittyneet markkinat ilman Hongkongia ja Israelia), ei ADR-osakkeita. " +
-                    "Tyhmät riskit pois: jako-osuus enintään 80 % ennustetuloksesta, osinko katettu yhtiön vapaalla kassavirralla " +
-                    "(arvio: ennustetulos × toteutunut kassavirtamuunto; ei rahoitusyhtiöille), velkaantumisaste enintään 100 %, " +
-                    "EPS-ennusteen suunta ei laskeva ja osinkotuotto enintään 15 % (suurempi on yleensä kertaerä tai ansa).",
+                    "Haku: koko maailma, ≥ 3 analyytikkoa tai Inderes, ei ennusteisiin perustuvia riskivaroituksia. " +
+                    "Jako-osuus = ennusteosinko / ennuste-EPS; velkaantumisaste = Inderesin ennuste, varalla viimeisin tase (ei rahoitusyhtiöille); " +
+                    "osinkotuoton yläraja karsii kertaerät ja ansat. Toteutunutta tulosta, kassavirtaa tai kurssikehitystä ei käytetä.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (st.beatMe) {
                 Text("Omat lukuni (\"sinä yhtiönä\"; tallentuvat vain tähän puhelimeen, tyhjä = ei vertailla)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -334,14 +358,14 @@ fun WorldScreenCard(
                     LimitField("Osinkotuotto %", m.dividendYield, percent = true, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(dividendYield = it))) }
                     LimitField("Nettovelkaant. %", m.netGearing, percent = true, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(netGearing = it))) }
                 }
-                Text("Haku: koko maailma, markkina-arvo ≥ 300 milj. $, ≥ 2 analyytikkoa tai Inderes, ei riskivaroituksia, ei poliittisia riskejä (vain kehittyneet markkinat ilman Hongkongia ja Israelia), ei ADR-osakkeita. " +
+                Text("Haku: koko maailma, ≥ 2 analyytikkoa tai Inderes, ei ennusteisiin perustuvia riskivaroituksia. " +
                     "Yhtiön luvut ovat ennusteita (ROE ja P/B ennustevuoden omasta pääomasta, P/E ja osinko 12 kk ennuste). " +
                     "Ensin 🏆 yhtiöt, jotka ovat parempia JOKAISELLA luvullasi, tuotto-odotuksen mukaan; jos niitä on alle 10, " +
                     "lista täydennetään lähimmillä (eniten lukujasi voittavat), ja kortissa näkyy, missä ne jäävät jälkeen.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (st.bestMode) {
-                Text("Koko maailma (${WorldScreener.REGIONS.size} maata, ei poliittisia riskejä eikä ADR:iä), markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, " +
-                    "vähintään kohtalainen luotettavuus, ei riskivaroituksia. Järjestys viiden tutkitun tuottotekijän keskisijalla, kaikki ennusteista: " +
+                Text("Koko maailma, ≥ 3 analyytikkoa tai Inderes, " +
+                    "vähintään kohtalainen luotettavuus, ei ennusteisiin perustuvia riskivaroituksia. Järjestys viiden tutkitun tuottotekijän keskisijalla, kaikki ennusteista: " +
                     "arvo (ennusteen tulostuotto E/P – Greenblattin Magic Formula), laatu (ennuste-ROE – Magic Formula, Quality Minus Junk), " +
                     "ennustemuutokset (EPS-ennusteen muutos 90 pv), tase (matala nettovelkaantumisaste) ja tuotto-odotus. " +
                     "Omat hakuasetuksesi säilyvät ja palaavat käyttöön, kun poistat rastin.",

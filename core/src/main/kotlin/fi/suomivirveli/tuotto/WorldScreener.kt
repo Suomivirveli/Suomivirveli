@@ -76,13 +76,29 @@ data class ScreenSettings(
     val my: MyFigures = MyFigures(),
     /** "Paras kassavirta": 5 suurinta ennustettua osinkokassavirtaa, tyhmät riskit karsittuina. Ohittaa muut. */
     val cashMode: Boolean = false,
+    /** Valinnaiset, kaikissa hauissa: poliittiset riskit pois, ADR:t pois. */
+    val noPolitical: Boolean = true,
+    val noAdr: Boolean = true,
+    /** Erikoishakujen (parhaat 5 / parempia kuin minä / kassavirta) markkina-arvon alaraja USD; null = haun oletus. */
+    val modeMinCapUsd: Double? = null,
+    /** Kassavirtahaun valinnaiset rajat (null / false = ei rajaa). Kaikki ennusteista. */
+    val cashMaxPayout: Double? = 0.8,
+    val cashMaxYield: Double? = 0.15,
+    val cashMaxGearing: Double? = 1.0,
+    val cashEpsNotFalling: Boolean = true,
 ) {
     /** Asetukset, joilla haku oikeasti ajetaan: parhaat 5 / parempia kuin minä -tilassa kiinteät, muuten nämä. */
-    fun effective(): ScreenSettings = when {
-        cashMode -> cashFive()
-        beatMe -> beatMeSettings(my)
-        bestMode -> bestFive()
-        else -> this
+    fun effective(): ScreenSettings {
+        val base = when {
+            cashMode -> cashFive()
+            beatMe -> beatMeSettings(my)
+            bestMode -> bestFive()
+            else -> return this
+        }
+        // Käyttäjän valinnaiset kriteerit säilyvät erikoishaussakin
+        return base.copy(minCapUsd = modeMinCapUsd ?: base.minCapUsd, noPolitical = noPolitical, noAdr = noAdr,
+            modeMinCapUsd = modeMinCapUsd, cashMaxPayout = cashMaxPayout, cashMaxYield = cashMaxYield,
+            cashMaxGearing = cashMaxGearing, cashEpsNotFalling = cashEpsNotFalling)
     }
 
     /** Montako annetuista omista luvuista yhtiö ylittää, ja mitkä. */
@@ -178,25 +194,21 @@ data class ScreenSettings(
             minReliability = Reliability.Level.MEDIUM, cashMode = true)
 
         /**
-         * Tyhmät riskit pois osinkokassavirrasta. Palauttaa syyn, miksi EI kelpaa (null = kelpaa):
-         * jako-osuus ≤ 80 % ennustetuloksesta, osinko katettu vapaalla kassavirralla (muut kuin rahoitusyhtiöt),
-         * EPS-ennusteen suunta ei laskeva, nettovelkaantumisaste ≤ 100 %, osinkotuotto ≤ 15 % (yli = yleensä kertaerä tai ansa).
+         * Kassavirtahaun valinnaiset rajat, kaikki ennusteista (12 kk ennusteosinko ja -EPS; velkaantumisaste Inderesin
+         * ennuste, varalla viimeisin tase). Palauttaa syyn, miksi EI kelpaa (null = kelpaa).
          */
-        fun cashRisk(a: Analysis): String? {
+        fun cashRisk(a: Analysis, s: ScreenSettings = ScreenSettings(cashMode = true)): String? {
             val k = KeyFigures.of(a)
             val y = k.dividendYield ?: return "ei osinkoennustetta"
             if (y <= 0) return "ei osinkoa"
-            if (y > 0.15) return "osinkotuotto yli 15 %"
-            val p = k.payout ?: return "jako-osuus ei laskettavissa"
-            if (p > 0.8) return "jako-osuus yli 80 %"
-            val fin = a.fundamentals?.finKind != Fundamentals.FinKind.NONE
-            if (!fin) {
-                val fy = k.fcfYield ?: return "kassavirta ei laskettavissa"
-                if (fy < y) return "osinko ei katettu kassavirralla"
-                if ((k.netGearing ?: return "velkaantumisaste puuttuu") > 1.0) return "velkaantumisaste yli 100 %"
+            s.cashMaxYield?.let { if (y > it) return "osinkotuotto yli ${ReturnModel.pct0(it)}" }
+            s.cashMaxPayout?.let { m -> val p = k.payout ?: return "jako-osuus ei laskettavissa"; if (p > m) return "jako-osuus yli ${ReturnModel.pct0(m)}" }
+            if (a.fundamentals?.finKind == Fundamentals.FinKind.NONE)
+                s.cashMaxGearing?.let { m -> if ((k.netGearing ?: return "velkaantumisaste puuttuu") > m) return "velkaantumisaste yli ${ReturnModel.pct0(m)}" }
+            if (s.cashEpsNotFalling) {
+                val t = EpsTrend.of(a).level
+                if (t == EpsTrend.Level.DOWN || t == EpsTrend.Level.STRONG_DOWN) return "EPS-ennuste laskeva"
             }
-            val t = EpsTrend.of(a).level
-            if (t == EpsTrend.Level.DOWN || t == EpsTrend.Level.STRONG_DOWN) return "EPS-ennuste laskeva"
             return null
         }
     }
@@ -306,7 +318,6 @@ class WorldScreener(
          */
         fun preFilter(r: YahooClient.ScreenRow, inderesCovered: Boolean = false): Boolean {
             val price = r.price ?: return false
-            r.fiftyTwoWeekHigh?.let { if (it > 0 && price / it - 1 <= -0.40) return false } // kurssiromahdus = varoitus
             if (inderesCovered && r.analystRating == null) {
                 // Vain Inderes-seuranta: Yahoon ennusteita ei välttämättä ole – karsitaan vain selvät tapaukset
                 if (r.epsForward != null && r.epsForward <= 0) return false
@@ -344,11 +355,12 @@ class WorldScreener(
          *  - ennuste-P/E vähintään 4 eikä alle puolet toteutuneesta P/E:stä (ADR-valuuttavirheet)
          */
         fun eligible(a: Analysis, minAnalysts: Int = 3): Boolean {
-            if (a.expected.total == null || a.risks.isNotEmpty()) return false
+            // Vain ennusteisiin perustuvat riskivaroitukset karsivat (ei taustapeiliä)
+            if (a.expected.total == null || a.risks.any { !it.historical }) return false
             val f = a.fundamentals ?: return false
             // Riskiarvion tiedot pakollisia: muilta kassavirta + velka; rahoitusyhtiöiltä vipu/omavaraisuus
             when (f.finKind) {
-                Fundamentals.FinKind.NONE -> if (f.freeCashflow == null || (f.debtToEquity == null && f.totalDebt == null)) return false
+                Fundamentals.FinKind.NONE -> if (f.debtToEquity == null && f.totalDebt == null) return false
                 Fundamentals.FinKind.OTHER_FINANCIAL -> if (f.leveragePct == null && f.equityRatio == null) return false
                 Fundamentals.FinKind.BANK, Fundamentals.FinKind.INSURER -> if (f.equityRatio == null) return false
             }
@@ -499,17 +511,16 @@ class WorldScreener(
             eligible(a, settings.minAnalysts) &&
                 (settings.minReliability == null || Reliability.of(a).level.ordinal <= settings.minReliability.ordinal) &&
                 settings.passesFigures(a) &&
-                ScreenSettings.politicalRisk(a) == null &&  // poliittiset riskit pois kaikista hauista
-                !ScreenSettings.isAdr(a)                      // ADR:t pois (maksut syövät tuottoa); kotipörssin listaus jää
+                (!settings.noPolitical || ScreenSettings.politicalRisk(a) == null) &&  // poliittiset riskit pois (valinnainen)
+                (!settings.noAdr || !ScreenSettings.isAdr(a))                            // ADR:t pois (valinnainen); kotipörssin listaus jää
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
         val ordered = if (settings.cashMode) {
-            ok.filter { ScreenSettings.cashRisk(it) == null }
+            ok.filter { ScreenSettings.cashRisk(it, settings) == null }
                 .sortedByDescending { it.expected.dividendPart ?: 0.0 }
                 .map { a -> val k = KeyFigures.of(a)
                     Ranked(0, a, note = "Osinkokassavirta ${ReturnModel.fmt1((k.dividendYield ?: 0.0) * 100)} % = " +
-                        "${String.format(java.util.Locale("fi", "FI"), "%.0f", (k.dividendYield ?: 0.0) * 10_000)} € vuodessa / 10 000 € · jako-osuus ${ReturnModel.pct0(k.payout ?: 0.0)}" +
-                        (k.fcfYield?.let { " · kassavirta kattaa ${ReturnModel.fmt1(it / (k.dividendYield ?: 1.0))}×" } ?: " · rahoitusyhtiö")) }
+                        "${String.format(java.util.Locale("fi", "FI"), "%.0f", (k.dividendYield ?: 0.0) * 10_000)} € vuodessa / 10 000 € · jako-osuus ${ReturnModel.pct0(k.payout ?: 0.0)} (ennusteet)") }
                 .distinctBy { InderesClient.matchKey(it.analysis.holding.name) }
         } else if (settings.beatMe) {
             // Ensin kaikki omat luvut voittavat, sitten eniten voittavat; tasoissa tuotto-odotus

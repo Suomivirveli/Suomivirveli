@@ -146,6 +146,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putBoolean("scr_best", s.bestMode)
             .putBoolean("scr_beatme", s.beatMe)
             .putBoolean("scr_cash", s.cashMode)
+            .putBoolean("scr_nopol", s.noPolitical)
+            .putBoolean("scr_noadr", s.noAdr)
+            .putBoolean("scr_cepsok", s.cashEpsNotFalling)
+            .putString("scr_mode", listOf(s.modeMinCapUsd, s.cashMaxPayout, s.cashMaxYield, s.cashMaxGearing).joinToString(";") { it?.toString() ?: "" })
             .putString("scr_my", listOf(s.my.roe, s.my.pe, s.my.pb, s.my.dividendYield, s.my.netGearing).joinToString(";") { it?.toString() ?: "" })
             .putString("scr_lim", listOf(s.minDividendYield, s.minRoe, s.maxPe, s.maxPb, s.minExpected, s.maxNetGearing, s.minEpsGrowth).joinToString(";") { it?.toString() ?: "" })
             .apply()
@@ -153,6 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun loadScreenSettings(): ScreenSettings {
         val d = ScreenSettings()
+        val modeV = prefs.getString("scr_mode", null)?.split(";")?.map { it.toDoubleOrNull() }
         if (!prefs.contains("scr_min")) return d
         val lim = prefs.getString("scr_lim", "")!!.split(";").map { it.toDoubleOrNull() }
         return ScreenSettings(
@@ -169,6 +174,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             bestMode = prefs.getBoolean("scr_best", false),
             beatMe = prefs.getBoolean("scr_beatme", false),
             cashMode = prefs.getBoolean("scr_cash", false),
+            noPolitical = prefs.getBoolean("scr_nopol", true),
+            noAdr = prefs.getBoolean("scr_noadr", true),
+            cashEpsNotFalling = prefs.getBoolean("scr_cepsok", true),
+            modeMinCapUsd = modeV?.getOrNull(0),
+            cashMaxPayout = if (modeV == null) 0.8 else modeV.getOrNull(1),
+            cashMaxYield = if (modeV == null) 0.15 else modeV.getOrNull(2),
+            cashMaxGearing = if (modeV == null) 1.0 else modeV.getOrNull(3),
             my = prefs.getString("scr_my", "")!!.split(";").map { it.toDoubleOrNull() }.let { v ->
                 fi.suomivirveli.tuotto.MyFigures(v.getOrNull(0), v.getOrNull(1), v.getOrNull(2), v.getOrNull(3), v.getOrNull(4)) },
             minDividendYield = lim.getOrNull(0), minRoe = lim.getOrNull(1), maxPe = lim.getOrNull(2),

@@ -165,9 +165,26 @@ class CashModeTest {
         // EPS 10 → E/P 10 %, kassavirtamuunto 100 % → kassavirtatuotto 10 %, osinko 5 %, jako-osuus 50 %: kelpaa
         assertEquals(null, ScreenSettings.cashRisk(a(0.05, 10.0, 1000.0, 1000.0)))
         assertEquals("jako-osuus yli 80 %", ScreenSettings.cashRisk(a(0.09, 10.0, 1000.0, 1000.0)))
-        assertEquals("osinko ei katettu kassavirralla", ScreenSettings.cashRisk(a(0.05, 10.0, 300.0, 1000.0)))
+        assertEquals(null, ScreenSettings.cashRisk(a(0.05, 10.0, 300.0, 1000.0)))       // toteutunut kassavirta ei vaikuta
         assertEquals("osinkotuotto yli 15 %", ScreenSettings.cashRisk(a(0.20, 30.0, 1000.0, 1000.0)))
         assertEquals("ei osinkoa", ScreenSettings.cashRisk(a(0.0, 10.0, 1000.0, 1000.0)))
+    }
+
+    @Test fun optionalCriteria() {
+        val hiPayout = a(0.09, 10.0, 1000.0, 1000.0)                                     // jako-osuus 90 %
+        assertEquals("jako-osuus yli 80 %", ScreenSettings.cashRisk(hiPayout))
+        assertEquals(null, ScreenSettings.cashRisk(hiPayout, ScreenSettings(cashMode = true, cashMaxPayout = null)))
+        assertEquals(null, ScreenSettings.cashRisk(hiPayout, ScreenSettings(cashMode = true, cashMaxPayout = 0.95)))
+        val e = ScreenSettings(cashMode = true, modeMinCapUsd = 1e10, noAdr = false, noPolitical = false, cashMaxYield = 0.2).effective()
+        assertEquals(1e10, e.minCapUsd); assertFalse(e.noAdr); assertFalse(e.noPolitical); assertEquals(0.2, e.cashMaxYield)
+        assertEquals(1e9, ScreenSettings(cashMode = true).effective().minCapUsd)
+    }
+
+    @Test fun historicalRisksDoNotExclude() {
+        // Toteutunut negatiivinen kassavirta on taustapeiliä: näkyy varoituksena, mutta ei karsi hausta
+        val x = a(0.05, 10.0, -100.0, 1000.0)
+        assertTrue(x.risks.isNotEmpty() && x.risks.all { it.historical })
+        assertTrue(WorldScreener.eligible(x, 0) || x.expected.total == null)
     }
 
     @Test fun politicalRiskOut() {

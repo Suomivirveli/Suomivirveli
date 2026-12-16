@@ -34,10 +34,11 @@ class ScreenerTest {
         assertTrue(!s.eligible(ReturnModel.analyze(Holding("b", "B", "B"), ok.copy(forwardPe = 1.5, trailingPe = 13.0))))
         // liian vähän analyytikoita
         assertTrue(!s.eligible(ReturnModel.analyze(Holding("c", "C", "C"), ok.copy(analystCount = 2))))
-        // yksikin varoitus (kurssi -50 % huipusta) -> hylätään
-        assertTrue(!s.eligible(ReturnModel.analyze(Holding("d", "D", "D"), ok.copy(fiftyTwoWeekHigh = 20.0))))
-        // riskitiedot puuttuvat -> hylätään (paitsi rahoitusyhtiöt velan osalta)
-        assertTrue(!s.eligible(ReturnModel.analyze(Holding("e", "E", "E"), ok.copy(freeCashflow = null))))
+        // taustapeili (kurssi -50 % huipusta, toteutunut kassavirta) ei karsi – vain ennusteisiin perustuvat varoitukset
+        assertTrue(s.eligible(ReturnModel.analyze(Holding("d", "D", "D"), ok.copy(fiftyTwoWeekHigh = 20.0))))
+        assertTrue(s.eligible(ReturnModel.analyze(Holding("e", "E", "E"), ok.copy(freeCashflow = -1e8))))
+        // ennusteeseen perustuva varoitus (tappiollinen ennuste) karsii
+        assertTrue(!s.eligible(ReturnModel.analyze(Holding("e2", "E", "E"), ok.copy(forwardEps = -1.0))))
         // rahoitusyhtiö: ilman vipu-/taselukuja ei kelpaa, pankki jolla tase-tiedot kelpaa
         assertTrue(!s.eligible(ReturnModel.analyze(Holding("f", "F", "F"), ok.copy(debtToEquity = null, sector = "Financial Services"))))
         assertTrue(s.eligible(ReturnModel.analyze(Holding("g", "G", "G"), ok.copy(debtToEquity = null, sector = "Financial Services",
@@ -48,7 +49,7 @@ class ScreenerTest {
         val nvda = YahooClient.ScreenRow("NVDA", "NVIDIA", "NasdaqGS", 150.49, "USD", 9.06, 16.6, 9.38, 0.0035, 3.6e12,
             trailingPe = 16.0, fiftyTwoWeekHigh = 190.0, analystRating = 1.4)
         assertTrue(WorldScreener.preFilter(nvda))                                        // matala pikapiste ei karsi
-        assertTrue(!WorldScreener.preFilter(nvda.copy(fiftyTwoWeekHigh = 260.0)))       // -42 % huipusta
+        assertTrue(WorldScreener.preFilter(nvda.copy(fiftyTwoWeekHigh = 260.0)))        // -42 % huipusta: taustapeiliä, ei karsi
         assertTrue(!WorldScreener.preFilter(nvda.copy(analystRating = null)))           // ei seurantaa
         assertTrue(!WorldScreener.preFilter(nvda.copy(forwardPe = 1.5)))                // ADR-virhe
         assertTrue(!WorldScreener.preFilter(nvda.copy(epsForward = -1.0, forwardPe = null)))

@@ -187,7 +187,8 @@ data class Fundamentals(
 
 enum class Severity { HIGH, MEDIUM }
 
-data class RiskFlag(val severity: Severity, val reason: String)
+/** [historical] = perustuu toteutuneeseen (taustapeili), ei ennusteeseen – maailmanhaku ei karsi näillä. */
+data class RiskFlag(val severity: Severity, val reason: String, val historical: Boolean = false)
 
 /** Tuotto-odotuksen erittely, kaikki vuosituottoina desimaaleina. */
 data class ExpectedReturn(

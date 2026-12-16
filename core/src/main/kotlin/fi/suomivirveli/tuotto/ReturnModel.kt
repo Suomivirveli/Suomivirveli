@@ -212,13 +212,13 @@ object ReturnModel {
             r += RiskFlag(Severity.MEDIUM, "Analyytikot ennustavat tuloksen laskevan ${pct(f.growthNextYear)} ensi vuonna.")
         }
         if (f.profitMargins != null && f.profitMargins < 0) {
-            r += RiskFlag(Severity.HIGH, "Liiketoiminta tappiollista (nettomarginaali ${pct(f.profitMargins)}).")
+            r += RiskFlag(Severity.HIGH, "Liiketoiminta tappiollista (nettomarginaali ${pct(f.profitMargins)}).", historical = true)
         }
         if (f.payoutRatio != null && f.payoutRatio > 1.0) {
-            r += RiskFlag(Severity.MEDIUM, "Osinko ylittää tuloksen (jako-osuus ${pct0(f.payoutRatio)}) – leikkausriski.")
+            r += RiskFlag(Severity.MEDIUM, "Osinko ylittää tuloksen (jako-osuus ${pct0(f.payoutRatio)}) – leikkausriski.", historical = true)
         }
         if (f.revenueGrowth != null && f.revenueGrowth <= -0.10) {
-            r += RiskFlag(Severity.MEDIUM, "Liikevaihto laskee ${pct(f.revenueGrowth)} vuodessa.")
+            r += RiskFlag(Severity.MEDIUM, "Liikevaihto laskee ${pct(f.revenueGrowth)} vuodessa.", historical = true)
         }
         if (!financial) {
             if (f.debtToEquity != null) {
@@ -236,10 +236,10 @@ object ReturnModel {
                 }
             }
             if (f.currentRatio != null && f.currentRatio < 0.8) {
-                r += RiskFlag(Severity.MEDIUM, "Heikko maksuvalmius (current ratio ${fmt2(f.currentRatio)}).")
+                r += RiskFlag(Severity.MEDIUM, "Heikko maksuvalmius (current ratio ${fmt2(f.currentRatio)}).", historical = true)
             }
             if (f.freeCashflow != null && f.freeCashflow < 0) {
-                r += RiskFlag(Severity.MEDIUM, "Vapaa kassavirta negatiivinen.")
+                r += RiskFlag(Severity.MEDIUM, "Vapaa kassavirta negatiivinen.", historical = true)
             }
         }
         // Ennusteiden muutossuunta: analyytikot laskeneet ensi vuoden EPS-ennustetta selvästi
@@ -271,7 +271,7 @@ object ReturnModel {
         }
         if (f.price != null && f.fiftyTwoWeekHigh != null && f.fiftyTwoWeekHigh > 0) {
             val dd = f.price / f.fiftyTwoWeekHigh - 1
-            if (dd <= -0.40) r += RiskFlag(Severity.MEDIUM, "Kurssi ${pct(dd)} 52 viikon huipusta – markkina hinnoittelee ongelmia.")
+            if (dd <= -0.40) r += RiskFlag(Severity.MEDIUM, "Kurssi ${pct(dd)} 52 viikon huipusta – markkina hinnoittelee ongelmia.", historical = true)
         }
         if (f.recommendationMean != null && f.recommendationMean >= 3.5 && (f.analystCount ?: 0) >= 3) {
             r += RiskFlag(Severity.MEDIUM, "Analyytikoiden konsensus negatiivinen (${fmt1(f.recommendationMean)}/5, myy-suositus).")
