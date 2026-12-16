@@ -71,7 +71,12 @@ object Ranking {
         val keys = list.map { KeyFigures.of(it, today) }
         if (mode == SortMode.SMART) {
             val f = list.indices.map { factors(list[it], keys[it]) }
-            val parts = f[0].indices.map { j -> rankValues(f.map { it[j].second }, f[0][j].third) }
+            val parts = f[0].indices.map { j -> rankValues(f.map { it[j].second }, f[0][j].third) }.toMutableList()
+            // Rahoitusyhtiöiden velkatekijä neutraali (keskisija), ei paras eikä huonoin
+            val gi = f[0].indexOfFirst { it.first == "Nettovelka" }
+            val mid = (list.size + 1) / 2.0
+            parts[gi] = parts[gi].mapIndexed { i, r ->
+                if (list[i].fundamentals?.finKind?.let { it != Fundamentals.FinKind.NONE } == true) mid else r }
             val avg = list.indices.map { i -> parts.sumOf { it[i] } / parts.size }
             return list.indices
                 .sortedWith(compareBy<Int> { avg[it] }.thenComparator { a, b -> byExpected.compare(list[a], list[b]) })

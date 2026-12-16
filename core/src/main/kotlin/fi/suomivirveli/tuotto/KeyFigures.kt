@@ -78,8 +78,11 @@ data class KeyFigures(
             val roeFwd = est?.roe != null || roeDerived != null
 
             // Nettovelkaantumisaste: Inderesin ennuste; muuten viimeisin tase (velka − kassa) / oma pääoma
-            val gearFwd = a.estimates.firstNotNullOfOrNull { it.netGearing }
-            val gearNow = f?.let { x ->
+            // Pankeille ja vakuutusyhtiöille nettovelka on merkityksetön (kassa = asiakkaiden varoja) -> ei lukua;
+            // niiden vipu arvioidaan riskisäännöissä omavaraisuudella.
+            val financial = f != null && f.finKind != Fundamentals.FinKind.NONE
+            val gearFwd = if (financial) null else a.estimates.firstNotNullOfOrNull { it.netGearing }
+            val gearNow = if (financial) null else f?.let { x ->
                 val debt = x.totalDebt ?: return@let null
                 val equity = x.debtToEquity?.takeIf { it > 0 }?.let { debt / (it / 100) } ?: x.totalEquity?.takeIf { it > 0 } ?: return@let null
                 (debt - (x.totalCash ?: 0.0)) / equity

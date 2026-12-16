@@ -109,3 +109,13 @@ class BestFiveTest {
         assertEquals(3, r.size)
     }
 }
+
+class FinancialGearingTest {
+    @Test fun banksHaveNoNetGearing() {
+        // Pankki: valtava "kassa" -> ilman korjausta nettovelka −300 % ja paras velkasija
+        val bank = ReturnModel.analyze(Holding("b", "Pankki", "B"), Fundamentals("B", price = 10.0, currency = "EUR", forwardPe = 7.0,
+            sector = "Financial Services", industry = "Banks - Regional", totalDebt = 100.0, totalCash = 400.0, debtToEquity = 100.0))
+        assertEquals(null, KeyFigures.of(bank).netGearing)
+        assertFalse(ScreenSettings(maxNetGearing = 0.5).passesFigures(bank))
+    }
+}
