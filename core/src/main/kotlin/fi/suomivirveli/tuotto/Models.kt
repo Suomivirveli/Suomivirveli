@@ -155,6 +155,8 @@ data class Fundamentals(
     val revenueCurrency: String? = null,
     /** Miksi Yahoon tunnusluvut puuttuvat (null = haku onnistui). Silloin käytössä vain kurssi. */
     val fetchProblem: String? = null,
+    /** Yhtiön kotimaa (Yahoo assetProfile.country, englanniksi, esim. "China", "Hong Kong"). */
+    val country: String? = null,
 ) {
     /** EPS-ennusteen (+1y) muutos 90 päivässä, desimaali. */
     val epsRevision90d: Double? get() =

@@ -146,10 +146,12 @@ class BeatMeTest {
 }
 
 class CashModeTest {
-    private fun a(div: Double, eps: Double, fcf: Double, netIncome: Double, debt: Double = 10.0, cash: Double = 100.0): Analysis {
-        val f = Fundamentals("X", price = 100.0, currency = "EUR", forwardPe = 100.0 / eps, forwardEps = eps, priceToBook = 2.0,
-            debtToEquity = 10.0, totalDebt = debt, totalCash = cash, freeCashflow = fcf, profitMargins = 0.1, totalRevenue = netIncome * 10)
-        val b = ReturnModel.analyze(Holding("X", "X", "X"), f)
+    private fun a(div: Double, eps: Double, fcf: Double, netIncome: Double, debt: Double = 10.0, cash: Double = 100.0,
+                  country: String? = "Finland", symbol: String = "X.HE"): Analysis {
+        val f = Fundamentals(symbol, price = 100.0, currency = "EUR", forwardPe = 100.0 / eps, forwardEps = eps, priceToBook = 2.0,
+            debtToEquity = 10.0, totalDebt = debt, totalCash = cash, freeCashflow = fcf, profitMargins = 0.1, totalRevenue = netIncome * 10,
+            country = country)
+        val b = ReturnModel.analyze(Holding("X", "X", symbol), f)
         return b.copy(expected = b.expected.copy(dividendPart = div))
     }
 
@@ -166,5 +168,33 @@ class CashModeTest {
         assertEquals("osinko ei katettu kassavirralla", ScreenSettings.cashRisk(a(0.05, 10.0, 300.0, 1000.0)))
         assertEquals("osinkotuotto yli 15 %", ScreenSettings.cashRisk(a(0.20, 30.0, 1000.0, 1000.0)))
         assertEquals("ei osinkoa", ScreenSettings.cashRisk(a(0.0, 10.0, 1000.0, 1000.0)))
+    }
+
+    @Test fun politicalRiskOut() {
+        fun p(sym: String, c: String?) = ScreenSettings.politicalRisk(a(0.05, 10.0, 1000.0, 1000.0, symbol = sym, country = c))
+        assertEquals("Kiina / Hongkong", p("2628.HK", "China"))
+        assertEquals("Kiina / Hongkong", p("EDU", "China"))            // USA:ssa listattu kiinalainen
+        assertEquals("Kiina / Hongkong", p("F03.SI", "Hong Kong"))
+        assertEquals("Kiina / Hongkong", p("9988.HK", null))
+        assertEquals("India", p("INFY", "India"))                       // USA:ssa listattu intialainen
+        assertEquals("Brazil", p("PBR", "Brazil"))
+        assertEquals("Mexico", p("GFNORTEO.MX", "Mexico"))
+        assertEquals("Israel", p("TEVA", "Israel"))
+        assertEquals("kotimaa ei tiedossa", p("X.SA", null))
+        assertEquals(null, p("OSB.L", "United Kingdom"))
+        assertEquals(null, p("NOKIA.HE", null))
+        assertEquals(null, p("NVDA", "United States"))
+    }
+
+    @Test fun adrOut() {
+        fun adr(sym: String, c: String?, name: String = "X") =
+            ScreenSettings.isAdr(a(0.05, 10.0, 1000.0, 1000.0, symbol = sym, country = c).let { it.copy(holding = it.holding.copy(name = name)) })
+        assertTrue(adr("NWG", "United Kingdom"))       // NatWest USA:ssa = ADR
+        assertTrue(adr("NVO", "Denmark"))
+        assertFalse(adr("NWG.L", "United Kingdom"))    // kotipörssi
+        assertFalse(adr("NVDA", "United States"))
+        assertFalse(adr("ACN", "Ireland"))             // Accenture: tavallinen osake
+        assertFalse(adr("SHOP", "Canada"))
+        assertTrue(adr("RYAAY", "Ireland", "Ryanair Holdings plc ADR"))
     }
 }

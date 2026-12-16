@@ -257,6 +257,10 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
         }
 
         Text("Maat (${st.regions.size}/${WorldScreener.REGIONS.size})", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text("Poliittiset riskit pois kaikista hauista: mukana vain yhtiöt, joiden kotimaa on MSCI:n kehittynyt markkina " +
+            "(ei Hongkongia eikä Israelia). Kiinalaiset, intialaiset, brasilialaiset ym. yhtiöt karsitaan myös USA:n ja muiden " +
+            "pörssien listoilta kotimaan perusteella. ADR-osakkeet pois (ADR-maksut syövät tuottoa): ulkomainen yhtiö näytetään vain " +
+            "kotipörssin listauksella.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val all = WorldScreener.REGIONS.map { it.code }.toSet()
             val nordic = WorldScreener.REGIONS.filter { it.nordic }.map { it.code }.toSet()
@@ -313,7 +317,7 @@ fun WorldScreenCard(
             }
             if (st.cashMode) {
                 Text("Kassavirta sinulle = 12 kk ennustettu osinko (näkyy myös euroina vuodessa 10 000 € sijoitukselle). " +
-                    "Haku: koko maailma, markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, ei riskivaroituksia. " +
+                    "Haku: koko maailma, markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, ei riskivaroituksia, ei poliittisia riskejä (vain kehittyneet markkinat ilman Hongkongia ja Israelia), ei ADR-osakkeita. " +
                     "Tyhmät riskit pois: jako-osuus enintään 80 % ennustetuloksesta, osinko katettu yhtiön vapaalla kassavirralla " +
                     "(arvio: ennustetulos × toteutunut kassavirtamuunto; ei rahoitusyhtiöille), velkaantumisaste enintään 100 %, " +
                     "EPS-ennusteen suunta ei laskeva ja osinkotuotto enintään 15 % (suurempi on yleensä kertaerä tai ansa).",
@@ -330,13 +334,13 @@ fun WorldScreenCard(
                     LimitField("Osinkotuotto %", m.dividendYield, percent = true, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(dividendYield = it))) }
                     LimitField("Nettovelkaant. %", m.netGearing, percent = true, Modifier.weight(1f)) { onSettings(st.copy(my = m.copy(netGearing = it))) }
                 }
-                Text("Haku: koko maailma, markkina-arvo ≥ 300 milj. $, ≥ 2 analyytikkoa tai Inderes, ei riskivaroituksia. " +
+                Text("Haku: koko maailma, markkina-arvo ≥ 300 milj. $, ≥ 2 analyytikkoa tai Inderes, ei riskivaroituksia, ei poliittisia riskejä (vain kehittyneet markkinat ilman Hongkongia ja Israelia), ei ADR-osakkeita. " +
                     "Yhtiön luvut ovat ennusteita (ROE ja P/B ennustevuoden omasta pääomasta, P/E ja osinko 12 kk ennuste). " +
                     "Ensin 🏆 yhtiöt, jotka ovat parempia JOKAISELLA luvullasi, tuotto-odotuksen mukaan; jos niitä on alle 10, " +
                     "lista täydennetään lähimmillä (eniten lukujasi voittavat), ja kortissa näkyy, missä ne jäävät jälkeen.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (st.bestMode) {
-                Text("Koko maailma (${WorldScreener.REGIONS.size} maata), markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, " +
+                Text("Koko maailma (${WorldScreener.REGIONS.size} maata, ei poliittisia riskejä eikä ADR:iä), markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, " +
                     "vähintään kohtalainen luotettavuus, ei riskivaroituksia. Järjestys viiden tutkitun tuottotekijän keskisijalla, kaikki ennusteista: " +
                     "arvo (ennusteen tulostuotto E/P – Greenblattin Magic Formula), laatu (ennuste-ROE – Magic Formula, Quality Minus Junk), " +
                     "ennustemuutokset (EPS-ennusteen muutos 90 pv), tase (matala nettovelkaantumisaste) ja tuotto-odotus. " +

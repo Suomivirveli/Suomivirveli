@@ -387,6 +387,7 @@ class YahooClient(client: OkHttpClient? = null) {
             financialCurrency = fd?.get("financialCurrency").str,
             sector = ap?.get("sector").str,
             industry = ap?.get("industry").str,
+            country = ap?.get("country").str,
             forwardPe = ks?.get("forwardPE").raw ?: sd?.get("forwardPE").raw,
             trailingPe = sd?.get("trailingPE").raw,
             forwardEps = ks?.get("forwardEps").raw,

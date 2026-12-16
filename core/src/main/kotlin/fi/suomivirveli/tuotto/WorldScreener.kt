@@ -124,6 +124,55 @@ data class ScreenSettings(
          * Paras kassavirta: kaikki maat, markkina-arvo ≥ 1 mrd $, ≥ 3 analyytikkoa tai Inderes, kohtalainen luotettavuus,
          * ei riskivaroituksia, ja lisäksi [cashSafe]. Järjestys: 12 kk ennustettu osinkotuotto (= kassavirta sijoitukselle).
          */
+        /**
+         * Kiinan / Hongkongin poliittinen riski: kotimaa Kiina, Hongkong tai Macao (Yahoo assetProfile) TAI listaus
+         * Hongkongissa / Kiinan pörsseissä. Kotimaa kattaa myös USA:ssa, Singaporessa ym. listatut kiinalaisyhtiöt.
+         * Jos kotimaa puuttuu, yhtiötä ei voi varmistaa, joten sekin karsitaan.
+         */
+        /** Sallitut kotimaat: MSCI:n kehittyneet markkinat ilman Hongkongia ja Israelia (sotatila) + vakaat kotipaikat. */
+        val SAFE_COUNTRIES = setOf("united states", "canada", "finland", "sweden", "norway", "denmark", "united kingdom",
+            "germany", "france", "netherlands", "switzerland", "italy", "spain", "belgium", "austria", "ireland", "portugal",
+            "japan", "australia", "new zealand", "singapore",
+            "luxembourg", "bermuda", "jersey", "guernsey", "isle of man", "monaco", "liechtenstein", "iceland")
+        /** Pörssitunnukset, joiden yhtiöt hyväksytään, jos Yahoo ei kerro kotimaata. */
+        private val SAFE_SUFFIXES = setOf("", "HE", "ST", "OL", "CO", "L", "DE", "F", "PA", "AS", "SW", "MI", "MC", "BR", "VI", "IR", "LS",
+            "T", "AX", "SI", "TO", "V", "NZ")
+
+        /**
+         * Poliittinen riski: yhtiön kotimaa (Yahoo assetProfile) ei ole [SAFE_COUNTRIES]-joukossa, tai se on listattu
+         * Hongkongissa / Kiinassa. Kotimaa kattaa myös muualla (USA, Singapore …) listatut kiinalais-, intialais- ym. yhtiöt.
+         * Palauttaa syyn tai null.
+         */
+        fun politicalRisk(a: Analysis): String? {
+            if (chinaRisk(a)) return "Kiina / Hongkong"
+            val c = a.fundamentals?.country?.lowercase()
+            if (c == null) return if (a.holding.symbol.substringAfterLast('.', "").uppercase() in SAFE_SUFFIXES) null else "kotimaa ei tiedossa"
+            return if (c in SAFE_COUNTRIES) null else a.fundamentals.country
+        }
+
+        /** Kotimaat, joiden yhtiöiden USA-listaus on tavallinen osake eikä ADR (USA, Kanada, USA-yhtiöiden kotipaikat). */
+        private val US_ORDINARY_COUNTRIES = setOf("united states", "canada", "ireland", "bermuda", "jersey", "guernsey",
+            "isle of man", "luxembourg", "puerto rico")
+
+        /**
+         * ADR (depositaariotodistus): USA:n pörssissä (tunnus ilman pörssipäätettä) listattu ulkomainen yhtiö, tai nimessä ADR/ADS.
+         * ADR-maksut syövät tuottoa, joten yhtiö otetaan mukaan vain kotipörssin listauksella (se on haussa erikseen).
+         */
+        fun isAdr(a: Analysis): Boolean {
+            val name = a.holding.name.uppercase()
+            if (Regex("\\bAD[RS]\\b").containsMatchIn(name)) return true
+            if (a.holding.symbol.contains('.')) return false
+            val c = a.fundamentals?.country?.lowercase() ?: return false
+            return c !in US_ORDINARY_COUNTRIES
+        }
+
+        fun chinaRisk(a: Analysis): Boolean {
+            val sfx = a.holding.symbol.substringAfterLast('.', "").uppercase()
+            if (sfx in setOf("HK", "SS", "SZ")) return true
+            val c = a.fundamentals?.country?.lowercase() ?: return false
+            return c == "china" || c == "hong kong" || c == "macau" || c == "macao"
+        }
+
         fun cashFive() = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null, regions = WorldScreener.REGIONS.map { it.code }.toSet(),
             minAnalysts = 3, includeInderes = true, count = 5, sortMode = SortMode.DIVIDEND,
             minReliability = Reliability.Level.MEDIUM, cashMode = true)
@@ -247,13 +296,7 @@ class WorldScreener(
             Region("pt", "Portugali", listOf("LIS"), "EUR"),
             Region("jp", "Japani", listOf("JPX"), "JPY"),
             Region("au", "Australia", listOf("ASX"), "AUD"),
-            Region("hk", "Hongkong", listOf("HKG"), "HKD"),
             Region("sg", "Singapore", listOf("SES"), "SGD"),
-            Region("kr", "Etelä-Korea", listOf("KSC", "KOE"), "KRW"),
-            Region("tw", "Taiwan", listOf("TAI", "TWO"), "TWD"),
-            Region("in", "Intia", listOf("NSI", "BSE"), "INR"),
-            Region("br", "Brasilia", listOf("SAO"), "BRL"),
-            Region("mx", "Meksiko", listOf("MEX"), "MXN"),
         )
 
         /**
@@ -455,7 +498,9 @@ class WorldScreener(
         val ok = analyses.filter { a ->
             eligible(a, settings.minAnalysts) &&
                 (settings.minReliability == null || Reliability.of(a).level.ordinal <= settings.minReliability.ordinal) &&
-                settings.passesFigures(a)
+                settings.passesFigures(a) &&
+                ScreenSettings.politicalRisk(a) == null &&  // poliittiset riskit pois kaikista hauista
+                !ScreenSettings.isAdr(a)                      // ADR:t pois (maksut syövät tuottoa); kotipörssin listaus jää
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
         val ordered = if (settings.cashMode) {
