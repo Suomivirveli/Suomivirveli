@@ -189,6 +189,8 @@ Kortti **🌍 Maailman parhaat** → *Hakuasetukset* → *Etsi*:
 - **Maat:** 26 maata, pikavalinnat Kaikki / Pohjoismaat / Eurooppa.
 - **Määrä:** 4, 10 tai 20 parasta.
 
+- **Tunnuslukurajat (säädettävät, tyhjä = ei rajaa):** osinkotuotto ≥ %, ROE ≥ %, P/E ≤, P/B ≤ ja tuotto-odotus ≥ %.
+  Luvut ovat samat kuin korteissa (osinko 12 kk ennuste, ennuste-P/E). Jos yhtiöltä puuttuu rajattu luku, se ei tule listalle.
 - **Osinko:** kuukausi (yksi tai useampi) joko irtoamis- tai maksukuukautena, ja osinkoja vuodessa
   (1×, 2×, 4×, 12×). Lasketaan viimeisen 12 kk osingoista (Inderesin kalenteri, muuten Yahoo). Maksukuukausiehdon
   läpäisevät vain yhtiöt, joiden maksupäivät tiedetään (pohjoismaiset). Osinkohistoria haetaan ehdot

@@ -45,7 +45,31 @@ data class ScreenSettings(
     val divByPayment: Boolean = false,
     /** Osinkoja vuodessa: 1, 2, 4 tai 12; null = mikä tahansa. */
     val divPerYear: Int? = null,
-)
+    /** Säädettävät tunnuslukurajat (desimaaleina, esim. 0.04 = 4 %); null = ei rajaa (normaali haku). */
+    val minDividendYield: Double? = null,
+    val minRoe: Double? = null,
+    val maxPe: Double? = null,
+    val maxPb: Double? = null,
+    val minExpected: Double? = null,
+) {
+    /** Onko yksikin tunnuslukuraja asetettu. */
+    val hasFigureLimits: Boolean get() = listOf(minDividendYield, minRoe, maxPe, maxPb, minExpected).any { it != null }
+
+    /**
+     * Täyttääkö yhtiö asetetut tunnuslukurajat. Jos raja on asetettu mutta luku puuttuu, yhtiö ei läpäise
+     * (ei arvata). Samat luvut kuin korteissa (KeyFigures): osinko 12 kk ennuste, ROE, ennuste-P/E, P/B.
+     */
+    fun passesFigures(a: Analysis): Boolean {
+        if (!hasFigureLimits) return true
+        val k = KeyFigures.of(a)
+        minDividendYield?.let { lim -> if ((k.dividendYield ?: return false) < lim - 1e-9) return false }
+        minRoe?.let { lim -> if ((k.roe ?: return false) < lim - 1e-9) return false }
+        maxPe?.let { lim -> val pe = k.forwardPe ?: return false; if (pe <= 0 || pe > lim + 1e-9) return false }
+        maxPb?.let { lim -> val pb = k.priceToBook ?: return false; if (pb <= 0 || pb > lim + 1e-9) return false }
+        minExpected?.let { lim -> if ((a.expected.total ?: return false) < lim - 1e-9) return false }
+        return true
+    }
+}
 
 /** Haun tulos ja kattavuus. */
 data class ScreenResult(
@@ -316,7 +340,8 @@ class WorldScreener(
         // 5) Kelpoisuus ja järjestys; sama yhtiö useassa pörssissä näytetään kerran
         val ok = analyses.filter { a ->
             eligible(a, settings.minAnalysts) &&
-                (settings.minReliability == null || Reliability.of(a).level.ordinal <= settings.minReliability.ordinal)
+                (settings.minReliability == null || Reliability.of(a).level.ordinal <= settings.minReliability.ordinal) &&
+                settings.passesFigures(a)
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
         val ordered = Ranking.sort(ok, settings.sortMode).distinctBy { InderesClient.matchKey(it.analysis.holding.name) }

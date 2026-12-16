@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,6 +99,38 @@ class AppScreenshotTest {
         rule.waitUntil(timeoutMillis = 400_000) { rule.onAllNodesWithText("Hae uudelleen").fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
         shot("smallcaps.png", 2400)
+    }
+
+    @Test fun figureLimits() {
+        val dir = System.getProperty("screenshotDir") ?: return
+        if (System.getProperty("screenshot") != "true") return
+        rule.acceptDisclaimer()
+        rule.addExamplesIfEmpty()
+        rule.waitUntil(timeoutMillis = 180_000) { rule.onAllNodesWithText("Tankkauspisteet", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Hakuasetukset ▾").performClick()
+        rule.onNodeWithText("Tyhjennä").performClick()
+        rule.onNodeWithText("Suomi").performClick()
+        rule.onNodeWithText("Kaikki yli 50 M$").performClick()
+        rule.onNodeWithText("Osinko ≥ %").performTextInput("4")
+        rule.onNodeWithText("ROE ≥ %").performTextInput("12")
+        rule.onNodeWithText("P/E ≤").performTextInput("15")
+        rule.onNodeWithText("P/B ≤").performTextInput("3")
+        rule.onNodeWithText("Tuotto-odotus ≥ %").performTextInput("10")
+        rule.waitForIdle()
+        fun shot(name: String, h: Int) {
+            lateinit var bmp: Bitmap
+            rule.runOnUiThread {
+                val v = rule.activity.window.decorView
+                bmp = Bitmap.createBitmap(v.width, minOf(v.height, h), Bitmap.Config.ARGB_8888)
+                v.draw(android.graphics.Canvas(bmp))
+            }
+            File(dir).mkdirs()
+            File(dir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        shot("limits_settings.png", 5200)
+        // Rajat näkyvät hakurivillä (itse haku testataan LiveLimitCheckissä)
+        rule.onNodeWithText("osinko ≥ 4,0 %", substring = true).assertExists()
+        rule.onNodeWithText("P/E ≤ 15,0", substring = true).assertExists()
     }
 
     @Test fun sortModes() {

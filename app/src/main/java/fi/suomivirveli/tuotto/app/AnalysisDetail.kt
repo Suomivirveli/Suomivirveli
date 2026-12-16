@@ -115,6 +115,22 @@ private fun capText(v: Double): String = when {
 
 private fun fmtInt(n: Int) = String.format(java.util.Locale("fi", "FI"), "%,d", n).replace('\u00a0', ' ')
 
+/** Lukukenttä rajalle: tyhjä = ei rajaa. Prosenttikentässä 4 = 4 % (tallennetaan 0.04). Pilkku käy desimaalina. */
+@Composable
+private fun LimitField(label: String, value: Double?, percent: Boolean, modifier: Modifier, onValue: (Double?) -> Unit) {
+    fun show(v: Double?) = v?.let { x -> (if (percent) x * 100 else x).let { if (it == Math.rint(it)) it.toLong().toString() else ReturnModel.fmt1(it) } } ?: ""
+    var text by remember(value) { mutableStateOf(show(value)) }
+    OutlinedTextField(
+        text, { t ->
+            text = t
+            if (t.isBlank()) onValue(null)
+            else t.trim().replace(',', '.').toDoubleOrNull()?.let { onValue(if (percent) it / 100 else it) }
+        },
+        label = { Text(label, fontSize = 12.sp) }, singleLine = true, modifier = modifier,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -> Unit) {
@@ -183,6 +199,22 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
             }
         }
 
+        Text("Tunnuslukurajat (tyhjä = ei rajaa, normaali haku)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LimitField("Osinko ≥ %", st.minDividendYield, percent = true, Modifier.weight(1f)) { onChange(st.copy(minDividendYield = it)) }
+            LimitField("ROE ≥ %", st.minRoe, percent = true, Modifier.weight(1f)) { onChange(st.copy(minRoe = it)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LimitField("P/E ≤", st.maxPe, percent = false, Modifier.weight(1f)) { onChange(st.copy(maxPe = it)) }
+            LimitField("P/B ≤", st.maxPb, percent = false, Modifier.weight(1f)) { onChange(st.copy(maxPb = it)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LimitField("Tuotto-odotus ≥ %", st.minExpected, percent = true, Modifier.weight(1f)) { onChange(st.copy(minExpected = it)) }
+            Spacer(Modifier.weight(1f))
+        }
+        Text("Osinko = 12 kk ennuste, P/E = ennuste-P/E, ROE ja P/B kuten korteissa. Jos yhtiöltä puuttuu rajattu luku, se ei tule listalle.",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
         Text("Ennusteiden luotettavuus", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(null to "Kaikki", fi.suomivirveli.tuotto.Reliability.Level.MEDIUM to "Vähintään kohtalainen",
@@ -248,6 +280,7 @@ fun WorldScreenCard(
                 (if (st.includeInderes) " tai Inderes" else "") + " · ${st.count} parasta" +
                 (if (st.sortMode != fi.suomivirveli.tuotto.SortMode.EXPECTED) " (${st.sortMode.label.lowercase()})" else "") +
                 (if (st.divPerYear != null) " · osinko ${st.divPerYear}×/v" else "") +
+                limitsText(st) +
                 (if (st.divMonths.isNotEmpty()) (if (st.divByPayment) " · maksu " else " · irtoaminen ") + st.divMonths.sorted().joinToString(", ") { fi.suomivirveli.tuotto.DividendSchedule.MONTHS[it - 1] } else "") + ". " +
                 "Kaikki rajat täyttävät seurannassa olevat analysoidaan täydellä mallilla; listalle vain yhtiöt ilman riskivaroituksia.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -327,3 +360,12 @@ fun WorldScreenCard(
         }
     }
 }
+
+/** Asetettujen tunnuslukurajojen lyhyt kuvaus hakuriville. */
+private fun limitsText(st: ScreenSettings): String = listOfNotNull(
+    st.minDividendYield?.let { "osinko ≥ " + ReturnModel.fmt1(it * 100) + " %" },
+    st.minRoe?.let { "ROE ≥ " + ReturnModel.fmt1(it * 100) + " %" },
+    st.maxPe?.let { "P/E ≤ " + ReturnModel.fmt1(it) },
+    st.maxPb?.let { "P/B ≤ " + ReturnModel.fmt2(it) },
+    st.minExpected?.let { "tuotto-odotus ≥ " + ReturnModel.fmt1(it * 100) + " %" },
+).joinToString("") { " · $it" }

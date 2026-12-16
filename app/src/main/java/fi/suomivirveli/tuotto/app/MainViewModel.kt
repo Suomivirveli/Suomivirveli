@@ -142,12 +142,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putString("scr_divm", s.divMonths.sorted().joinToString(","))
             .putInt("scr_divf", s.divPerYear ?: 0)
             .putBoolean("scr_divpay", s.divByPayment)
+            .putString("scr_lim", listOf(s.minDividendYield, s.minRoe, s.maxPe, s.maxPb, s.minExpected).joinToString(";") { it?.toString() ?: "" })
             .apply()
     }
 
     private fun loadScreenSettings(): ScreenSettings {
         val d = ScreenSettings()
         if (!prefs.contains("scr_min")) return d
+        val lim = prefs.getString("scr_lim", "")!!.split(";").map { it.toDoubleOrNull() }
         return ScreenSettings(
             minCapUsd = prefs.getFloat("scr_min", d.minCapUsd.toFloat()).toDouble(),
             maxCapUsd = prefs.getFloat("scr_max", -1f).toDouble().takeIf { it > 0 },
@@ -159,6 +161,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             divMonths = prefs.getString("scr_divm", "")!!.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet(),
             divPerYear = prefs.getInt("scr_divf", 0).takeIf { it > 0 },
             divByPayment = prefs.getBoolean("scr_divpay", false),
+            minDividendYield = lim.getOrNull(0), minRoe = lim.getOrNull(1), maxPe = lim.getOrNull(2),
+            maxPb = lim.getOrNull(3), minExpected = lim.getOrNull(4),
             minReliability = prefs.getString("scr_rel", null).let { v ->
                 if (v == "ALL") null else runCatching { fi.suomivirveli.tuotto.Reliability.Level.valueOf(v!!) }.getOrDefault(d.minReliability)
             },
