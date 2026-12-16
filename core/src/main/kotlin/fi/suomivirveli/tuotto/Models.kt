@@ -83,6 +83,8 @@ data class AnalystEstimate(
     /** Inderesin toimialaluokitus (ICB, englanniksi). */
     val sectorName: String? = null,
     val industryName: String? = null,
+    /** Ennustevuoden nettovelkaantumisaste = nettovelka / oma pääoma (desimaali; Inderes). */
+    val netGearing: Double? = null,
 )
 
 /** Yahoo Financesta haetut, pääosin eteenpäin katsovat tunnusluvut. Kaikki voivat puuttua. */

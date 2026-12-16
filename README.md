@@ -190,7 +190,9 @@ Kortti **🌍 Maailman parhaat** → *Hakuasetukset* → *Etsi*:
 - **Määrä:** 4, 10 tai 20 parasta.
 
 - **Tunnuslukurajat (säädettävät, tyhjä = ei rajaa):** osinkotuotto ≥ %, ROE ≥ %, P/E ≤, P/B ≤, tuotto-odotus ≥ %,
-  velkaantumisaste ≤ % (velka / oma pääoma) ja markkina-arvo ≥ / ≤ milj. $ (tyhjä alaraja = normaali 2 mrd$).
+  velkaantumisaste ≤ % (nettovelka / oma pääoma), EPS-kasvu ≥ %/v, EPS-ennusteen suunta ja markkina-arvo ≥ / ≤ milj. $
+  (tyhjä alaraja = normaali 2 mrd$). Kaikki ennusteista: ROE ja P/B ennustevuoden omasta pääomasta (Inderes, muuten nykyinen
+  oma pääoma + ennuste-EPS − ennusteosinko). Velkaantumisasteen ennuste on vain Inderes-yhtiöillä; muille viimeisin tase.
   Luvut ovat samat kuin korteissa (osinko 12 kk ennuste, ennuste-P/E). Jos yhtiöltä puuttuu rajattu luku, se ei tule listalle.
 - **Osinko:** kuukausi (yksi tai useampi) joko irtoamis- tai maksukuukautena, ja osinkoja vuodessa
   (1×, 2×, 4×, 12×). Lasketaan viimeisen 12 kk osingoista (Inderesin kalenteri, muuten Yahoo). Maksukuukausiehdon

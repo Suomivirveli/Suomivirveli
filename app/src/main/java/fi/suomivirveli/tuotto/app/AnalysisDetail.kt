@@ -199,7 +199,18 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LimitField("Tuotto-odotus ≥ %", st.minExpected, percent = true, Modifier.weight(1f)) { onChange(st.copy(minExpected = it)) }
-            LimitField("Velkaantumisaste ≤ %", st.maxDebtToEquity, percent = true, Modifier.weight(1f)) { onChange(st.copy(maxDebtToEquity = it)) }
+            LimitField("Velkaantumisaste ≤ %", st.maxNetGearing, percent = true, Modifier.weight(1f)) { onChange(st.copy(maxNetGearing = it)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LimitField("EPS-kasvu ≥ %/v", st.minEpsGrowth, percent = true, Modifier.weight(1f)) { onChange(st.copy(minEpsGrowth = it)) }
+            Spacer(Modifier.weight(1f))
+        }
+        Text("EPS-ennusteen suunta vähintään", fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(null to "Mikä tahansa", fi.suomivirveli.tuotto.EpsTrend.Level.NEUTRAL to "Neutraali →",
+                fi.suomivirveli.tuotto.EpsTrend.Level.UP to "Nouseva ↑", fi.suomivirveli.tuotto.EpsTrend.Level.STRONG_UP to "Vahvasti nouseva ⇈").forEach { (lv, label) ->
+                FilterChip(selected = st.minEpsTrend == lv, onClick = { onChange(st.copy(minEpsTrend = lv)) }, label = { Text(label, fontSize = 12.sp) })
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -215,9 +226,11 @@ private fun ScreenSettingsPanel(st: ScreenSettings, onChange: (ScreenSettings) -
             )
         }
 
-        Text("Osinko = 12 kk ennuste, P/E = ennuste-P/E, ROE ja P/B kuten korteissa. Velkaantumisaste = velka / oma pääoma " +
-            "(sama luku kuin analyysissä; pankeilta ja vakuutusyhtiöiltä usein puuttuu). Markkina-arvo Yhdysvaltain dollareina, " +
-            "tyhjä alaraja = normaali 2 000 milj. $, tyhjä yläraja = ei ylärajaa. Jos yhtiöltä puuttuu rajattu luku, se ei tule listalle.",
+        Text("Kaikki rajat ennusteista: osinko ja P/E = 12 kk ennuste; ROE ja P/B = ennustevuoden oma pääoma (Inderes, muuten " +
+            "nykyinen oma pääoma + ennuste-EPS − ennusteosinko); EPS-kasvu = analyytikoiden kasvuennuste; EPS-suunta = ennusteiden " +
+            "muutos 90 pv. Velkaantumisaste = nettovelka / oma pääoma: Inderesin ennuste, muille viimeisin tase (velan ennustetta ei ole). " +
+            "Markkina-arvo Yhdysvaltain dollareina, tyhjä alaraja = normaali 2 000 milj. $, tyhjä yläraja = ei ylärajaa. " +
+            "Jos yhtiöltä puuttuu rajattu luku, se ei tule listalle.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Text("Ennusteiden luotettavuus", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -335,6 +348,7 @@ fun WorldScreenCard(
                                     k.eps?.let { "EPS ${ReturnModel.fmt2(it)}" },
                                     k.priceToBook?.let { "P/B ${ReturnModel.fmt2(it)}" },
                                     k.roe?.let { "ROE ${ReturnModel.pct0(it)}" },
+                                    k.netGearing?.let { "velkaant. ${ReturnModel.pct0(it)}" },
                                     k.forwardPe?.let { "P/E ${ReturnModel.fmt1(it)}" },
                                     k.peg?.let { "PEG ${ReturnModel.fmt2(it)}" },
                                     k.ebitMargin?.let { "EBIT ${ReturnModel.fmt1(it * 100)} %" },
@@ -389,5 +403,7 @@ private fun limitsText(st: ScreenSettings): String = listOfNotNull(
     st.maxPe?.let { "P/E ≤ " + ReturnModel.fmt1(it) },
     st.maxPb?.let { "P/B ≤ " + ReturnModel.fmt2(it) },
     st.minExpected?.let { "tuotto-odotus ≥ " + ReturnModel.fmt1(it * 100) + " %" },
-    st.maxDebtToEquity?.let { "velkaantumisaste ≤ " + ReturnModel.fmt1(it * 100).removeSuffix(",0") + " %" },
+    st.maxNetGearing?.let { "velkaantumisaste ≤ " + ReturnModel.fmt1(it * 100).removeSuffix(",0") + " %" },
+    st.minEpsGrowth?.let { "EPS-kasvu ≥ " + ReturnModel.fmt1(it * 100).removeSuffix(",0") + " %/v" },
+    st.minEpsTrend?.let { "EPS-suunta ≥ " + it.label.lowercase() },
 ).joinToString("") { " · $it" }

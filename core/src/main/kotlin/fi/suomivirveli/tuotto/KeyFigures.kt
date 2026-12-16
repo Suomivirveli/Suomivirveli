@@ -40,6 +40,12 @@ data class KeyFigures(
     val analysts: Int? = null,
     /** PEG:n laskennassa käytetty EPS-kasvu (desimaali); PEG puuttuu, jos kasvu < 1 %. */
     val pegGrowth: Double? = null,
+    /** true = P/B ennusteesta (Inderesin ennustevuoden oma pääoma tai nykyinen oma pääoma + ennuste-EPS − ennusteosinko). */
+    val pbForward: Boolean = false,
+    /** Nettovelkaantumisaste = nettovelka / oma pääoma (desimaali). */
+    val netGearing: Double? = null,
+    /** true = nettovelkaantumisaste on ennuste (Inderes); false = viimeisin tase (Yahoo), koska ennustetta ei ole. */
+    val netGearingForward: Boolean = false,
 ) {
     /** Jako-osuus = osinko / EPS (12 kk ennusteet). */
     val payout: Double? get() = if (dps != null && eps != null && eps > 0) dps / eps else null
@@ -49,14 +55,35 @@ data class KeyFigures(
             val f = a.fundamentals
             val price = f?.price
             val est = a.estimates.firstOrNull { it.bookValuePerShare != null || it.roe != null }
-            val pb = f?.priceToBook
-                ?: est?.bookValuePerShare?.takeIf { it > 0 && price != null }?.let { price!! / it }
-            val roe = est?.roe ?: f?.returnOnEquity
 
             // EPS 12 kk: sama aikapainotettu ennuste kuin mallissa, varalla Yahoo
             val cons = ReturnModel.consensus(a.estimates, today)
             val eps = cons?.ntmEps ?: f?.forwardEps
                 ?: a.expected.forwardPe?.takeIf { it > 0 && price != null }?.let { price!! / it } // Yahoo: vain P/E annettu
+            // Osinko/osake: sama 12 kk ennuste kuin osinkotuotossa (Inderes/OP), varalla tuotto × kurssi
+            // -> aina kurssin valuutassa, joten suoraan verrattavissa EPS:ään
+            val dps = cons?.ntmDps ?: a.expected.dividendPart?.takeIf { it > 0 && price != null }?.let { it * price!! }
+
+            // P/B ja ROE ENNUSTEISTA (mennyt ei kerro tulevasta):
+            //  1) Inderesin ennustevuoden oma pääoma ja ROE
+            //  2) muuten: ennusteoma pääoma = nykyinen oma pääoma + ennuste-EPS − ennusteosinko;
+            //     ROE = ennuste-EPS / keskimääräinen oma pääoma
+            //  3) vasta jos EPS-ennustetta ei ole: toteutunut (Yahoo)
+            val bvNow = f?.priceToBook?.takeIf { it > 0 && price != null }?.let { price!! / it }
+            val bvFwd = est?.bookValuePerShare?.takeIf { it > 0 }
+                ?: if (bvNow != null && eps != null) (bvNow + eps - (dps ?: 0.0)).takeIf { it > 0 } else null
+            val pb = bvFwd?.takeIf { price != null }?.let { price!! / it } ?: f?.priceToBook
+            val roeDerived = if (bvNow != null && bvFwd != null && eps != null) eps / ((bvNow + bvFwd) / 2) else null
+            val roe = est?.roe ?: roeDerived ?: f?.returnOnEquity
+            val roeFwd = est?.roe != null || roeDerived != null
+
+            // Nettovelkaantumisaste: Inderesin ennuste; muuten viimeisin tase (velka − kassa) / oma pääoma
+            val gearFwd = a.estimates.firstNotNullOfOrNull { it.netGearing }
+            val gearNow = f?.let { x ->
+                val debt = x.totalDebt ?: return@let null
+                val equity = x.debtToEquity?.takeIf { it > 0 }?.let { debt / (it / 100) } ?: x.totalEquity?.takeIf { it > 0 } ?: return@let null
+                (debt - (x.totalCash ?: 0.0)) / equity
+            }
             // PEG: analyytikoiden EPS-kasvu (Inderes 3 v, varalla Yahoo +1 v tai forward/trailing)
             val g = cons?.growth3y ?: f?.growthNextYear
                 ?: if (f?.forwardEps != null && f.trailingEps != null && f.trailingEps > 0 && f.forwardEps > 0) f.forwardEps / f.trailingEps - 1 else null
@@ -91,14 +118,11 @@ data class KeyFigures(
             val ebit = year?.let { rev.ebit[it] }
             val ebitMargin = if (ebit != null && revenue != null && revenue > 0) ebit / revenue else f?.operatingMargins
 
-            // Osinko/osake: sama 12 kk ennuste kuin osinkotuotossa (Inderes/OP), varalla tuotto × kurssi
-            // -> aina kurssin valuutassa, joten suoraan verrattavissa EPS:ään
-            val dps = cons?.ntmDps ?: a.expected.dividendPart?.takeIf { it > 0 && price != null }?.let { it * price!! }
-
-            return KeyFigures(a.expected.dividendPart, pb, roe, est?.roe != null, pe,
+            return KeyFigures(a.expected.dividendPart, pb, roe, roeFwd, pe,
                 eps, f?.currency ?: a.estimates.firstOrNull()?.currency, peg,
                 revenue, year ?: yYear, revCur, revGrowth, ebit, ebitMargin, dps,
-                f?.epsRevision90d, f?.revisionsUp30, f?.revisionsDown30, maxOf(f?.analystCount ?: 0, f?.epsAnalysts ?: 0).takeIf { it > 0 }, g)
+                f?.epsRevision90d, f?.revisionsUp30, f?.revisionsDown30, maxOf(f?.analystCount ?: 0, f?.epsAnalysts ?: 0).takeIf { it > 0 }, g,
+                pbForward = bvFwd != null && price != null, netGearing = gearFwd ?: gearNow, netGearingForward = gearFwd != null)
         }
 
         /** Iso luku luettavaksi: 13,6 mrd EUR / 726 milj. EUR. */

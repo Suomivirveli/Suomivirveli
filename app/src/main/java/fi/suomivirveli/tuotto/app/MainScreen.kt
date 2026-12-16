@@ -442,7 +442,7 @@ fun KeyFiguresRow(k: KeyFigures) {
         Row(Modifier.fillMaxWidth()) {
             KeyFigure("Osinko 12 kk", k.dividendYield?.let { ReturnModel.fmt1(it * 100) + " %" },
                 k.dps?.let { ReturnModel.fmt2(it) + " " + (k.epsCurrency ?: "") })
-            KeyFigure("P/B", k.priceToBook?.let { ReturnModel.fmt2(it) })
+            KeyFigure(if (k.pbForward) "P/B (enn.)" else "P/B", k.priceToBook?.let { ReturnModel.fmt2(it) })
             KeyFigure(if (k.roeForward) "ROE (enn.)" else "ROE", k.roe?.let { ReturnModel.pct0(it) })
             KeyFigure("P/E 12 kk", k.forwardPe?.let { ReturnModel.fmt1(it) })
         }
@@ -457,6 +457,11 @@ fun KeyFiguresRow(k: KeyFigures) {
                 listOfNotNull(k.revenueCurrency, k.revenueGrowth?.let { ReturnModel.pct(it) }).joinToString(" · ").ifEmpty { null },
             )
             KeyFigure("EBIT-%", k.ebitMargin?.let { ReturnModel.fmt1(it * 100) + " %" })
+        }
+        Row(Modifier.fillMaxWidth()) {
+            KeyFigure("EPS-kasvu (enn.)", k.pegGrowth?.let { ReturnModel.pct(it) + "/v" })
+            KeyFigure("Nettovelka / OP", k.netGearing?.let { ReturnModel.pct0(it) },
+                k.netGearing?.let { if (k.netGearingForward) "ennuste" else "viim. tase" })
         }
     }
 }

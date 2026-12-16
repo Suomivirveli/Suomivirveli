@@ -142,6 +142,8 @@ class InderesClient(client: OkHttpClient? = null) {
             currency = currency,
             bookValuePerShare = bvps,
             roe = fy?.get("roePercent").num,
+            netGearing = fy?.let { o -> val nd = o["netDebt"].num; val bv = o["bookValue"].num
+                if (nd != null && bv != null && bv > 0) nd / bv else null },
             revenue = revenue.toSortedMap(),
             ebit = ebit.toSortedMap(),
             reportCurrency = inst["estimateData"].obj?.get("reportingCurrency").str

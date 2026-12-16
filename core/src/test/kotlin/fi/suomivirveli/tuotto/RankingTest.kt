@@ -22,16 +22,17 @@ class RankingTest {
     @Test fun singleMetricSorts() {
         assertEquals(listOf("A", "B", "D", "C"), Ranking.sort(list, SortMode.EXPECTED).map { it.analysis.holding.name })
         assertEquals(listOf("B", "D", "C", "A"), Ranking.sort(list, SortMode.DIVIDEND).map { it.analysis.holding.name })
-        assertEquals(listOf("C", "B", "A", "D"), Ranking.sort(list, SortMode.ROE).map { it.analysis.holding.name })   // puuttuva viimeiseksi
+        // ROE ennusteesta (ennuste-EPS / keskim. ennusteoma pääoma): A 14 %, B 11 %; D:ltä puuttuu P/B -> toteutunut puuttuu -> viimeiseksi
+        assertEquals(listOf("C", "A", "B", "D"), Ranking.sort(list, SortMode.ROE).map { it.analysis.holding.name })
         assertEquals(listOf("D", "B", "C", "A"), Ranking.sort(list, SortMode.PE).map { it.analysis.holding.name })
         assertEquals(listOf("B", "A", "C", "D"), Ranking.sort(list, SortMode.PB).map { it.analysis.holding.name })
     }
 
     @Test fun combinedAveragesRanks() {
         val r = Ranking.sort(list, SortMode.COMBINED)
-        // B: osinko 1, ROE 2, P/E 2, P/B 1 -> Ø 1,5 = paras
+        // B: osinko 1, ROE 3 (ennuste), P/E 2, P/B 1 -> Ø 1,75 = paras
         assertEquals("B", r.first().analysis.holding.name)
-        assertEquals(1.5, r.first().avgRank!!, 1e-9)
+        assertEquals(1.75, r.first().avgRank!!, 1e-9)
         assertEquals(listOf(1, 2, 3, 4), r.map { it.rank })
         // tuotto-odotus säilyy analyysissä
         assertEquals(0.10, r.first().analysis.expected.total)

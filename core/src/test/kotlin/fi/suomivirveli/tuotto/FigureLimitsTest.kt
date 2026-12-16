@@ -28,18 +28,49 @@ class FigureLimitsTest {
 
     @Test fun eachLimit() {
         assertEquals(listOf("B", "D"), pass(ScreenSettings(minDividendYield = 0.05)))      // raja mukaan lukien
-        assertEquals(listOf("B", "C"), pass(ScreenSettings(minRoe = 0.12)))                // D: ROE puuttuu -> ei läpäise
+        // ROE ennusteesta: A 14 %, B 11 %, C 34 %; D: ROE puuttuu -> ei läpäise
+        assertEquals(listOf("A", "C"), pass(ScreenSettings(minRoe = 0.12)))
         assertEquals(listOf("B", "C", "D"), pass(ScreenSettings(maxPe = 12.0)))
         assertEquals(listOf("A", "B"), pass(ScreenSettings(maxPb = 3.0)))                  // D: P/B puuttuu
         assertEquals(listOf("A", "B"), pass(ScreenSettings(minExpected = 0.10)))
     }
 
-    @Test fun debtToEquity() {
-        fun d(name: String, de: Double?) = ReturnModel.analyze(Holding(name, name, name),
-            Fundamentals(name, price = 10.0, currency = "EUR", forwardPe = 10.0, debtToEquity = de))
-        val list = listOf(d("Matala", 30.0), d("Raja", 50.0), d("Korkea", 120.0), d("Puuttuu", null))
-        assertEquals(listOf("Matala", "Raja"), list.filter { ScreenSettings(maxDebtToEquity = 0.5).passesFigures(it) }.map { it.holding.name })
-        assertTrue(ScreenSettings(maxDebtToEquity = 1.0).hasFigureLimits)
+    @Test fun netGearing() {
+        // Yahoo (ei ennustetta): (velka − kassa) / oma pääoma; oma pääoma = velka / (velka/OP)
+        fun d(name: String, debt: Double?, cash: Double, de: Double?) = ReturnModel.analyze(Holding(name, name, name),
+            Fundamentals(name, price = 10.0, currency = "EUR", forwardPe = 10.0, totalDebt = debt, totalCash = cash, debtToEquity = de))
+        val list = listOf(d("Nettokassa", 100.0, 300.0, 50.0),   // -100 %
+            d("Raja", 100.0, 50.0, 100.0),                         // 50 %
+            d("Korkea", 300.0, 0.0, 120.0),                        // 120 %
+            d("Puuttuu", null, 0.0, null))
+        assertEquals(listOf("Nettokassa", "Raja"), list.filter { ScreenSettings(maxNetGearing = 0.5).passesFigures(it) }.map { it.holding.name })
+        // Inderesin ennuste ohittaa taseen
+        val withForecast = list[2].copy(estimates = listOf(AnalystEstimate(source = "Inderes", targetPrice = null, recommendation = null,
+            eps = emptyMap(), dps = emptyMap(), date = null, netGearing = 0.3)))
+        assertEquals(0.3, KeyFigures.of(withForecast).netGearing!!, 1e-9)
+        assertTrue(KeyFigures.of(withForecast).netGearingForward)
+        assertTrue(ScreenSettings(maxNetGearing = 0.5).passesFigures(withForecast))
+    }
+
+    @Test fun forwardPbAndRoe() {
+        // Nykyinen oma pääoma 10/2 = 5; ennuste-EPS 10/10 = 1; osinko 0 -> ennusteoma pääoma 6
+        val f = Fundamentals("X", price = 10.0, currency = "EUR", forwardPe = 10.0, priceToBook = 2.0, returnOnEquity = 0.05)
+        val x = ReturnModel.analyze(Holding("X", "X", "X"), f)
+        val k = KeyFigures.of(x.copy(expected = x.expected.copy(dividendPart = 0.0)))
+        assertEquals(10.0 / 6.0, k.priceToBook!!, 1e-6)          // ennuste-P/B, ei toteutunut 2,0
+        assertTrue(k.pbForward)
+        assertEquals(1.0 / 5.5, k.roe!!, 1e-6)                    // ennuste-ROE, ei toteutunut 5 %
+        assertTrue(k.roeForward)
+    }
+
+    @Test fun epsLimits() {
+        fun e(name: String, growth: Double?, rev: Double?) = ReturnModel.analyze(Holding(name, name, name),
+            Fundamentals(name, price = 10.0, currency = "EUR", forwardPe = 10.0, growthNextYear = growth,
+                epsNextYearNow = rev?.let { 1.0 + it }, epsNextYear90d = rev?.let { 1.0 }))
+        val list = listOf(e("Kasvaa", 0.15, 0.12), e("Hidas", 0.03, 0.0), e("Laskee", -0.05, -0.15), e("Ei tietoa", null, null))
+        assertEquals(listOf("Kasvaa"), list.filter { ScreenSettings(minEpsGrowth = 0.10).passesFigures(it) }.map { it.holding.name })
+        assertEquals(listOf("Kasvaa", "Hidas"), list.filter { ScreenSettings(minEpsTrend = EpsTrend.Level.NEUTRAL).passesFigures(it) }.map { it.holding.name })
+        assertEquals(listOf("Kasvaa"), list.filter { ScreenSettings(minEpsTrend = EpsTrend.Level.STRONG_UP).passesFigures(it) }.map { it.holding.name })
     }
 
     @Test fun combined() {

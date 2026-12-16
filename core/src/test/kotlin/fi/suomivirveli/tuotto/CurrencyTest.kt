@@ -99,10 +99,12 @@ class KeyFiguresTest {
             bookValuePerShare = 8.18, roe = 0.150)
         val a = ReturnModel.analyze(Holding("k", "Kesko", "KESKOB.HE"), f, estimates = listOf(est))
         val k = KeyFigures.of(a)
-        assertEquals(3.5, k.priceToBook)
+        // P/B ennusteesta: Inderesin ennustevuoden oma pääoma, ei Yahoon toteutunutta 3,5
+        assertEquals(25.0 / 8.18, k.priceToBook!!, 1e-9)
+        assertTrue(k.pbForward)
         assertEquals(0.150, k.roe)
         assertTrue(k.roeForward)
-        // ilman Yahoon P/B:tä käytetään Inderesin pääomaa
+        // ilman Yahoon P/B:tä sama Inderesin pääoma
         val k2 = KeyFigures.of(ReturnModel.analyze(Holding("k", "Kesko", "KESKOB.HE"), f.copy(priceToBook = null), estimates = listOf(est)))
         assertEquals(25.0 / 8.18, k2.priceToBook!!, 1e-9)
     }
