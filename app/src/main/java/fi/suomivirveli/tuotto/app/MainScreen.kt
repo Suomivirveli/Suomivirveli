@@ -165,7 +165,8 @@ fun MainScreen(vm: MainViewModel) {
                 }
                 state.helsinkiVol?.let { hv -> item { HelsinkiVolCard(hv) } }
                 item {
-                    WorldScreenCard(screen, onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
+                    WorldScreenCard(screen, owned = state.holdings.flatMap { listOfNotNull(it.symbol.uppercase(), it.dataSymbol?.uppercase()) }.toSet(),
+                        onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
                         onOpen = { detail = it; detailFromScreen = true }, onSettings = { vm.updateScreenSettings(it) })
                 }
                 if (state.holdings.isEmpty()) {

@@ -94,6 +94,10 @@ data class ScreenResult(
     val rateLimited: Boolean,
     /** Maat, joiden seulonta epäonnistui. */
     val failedRegions: List<String>,
+    /** Osinkoehdolla: montako ehdot täyttänyttä tarkistettiin osinkoaikataulun osalta (null = ei osinkoehtoa). */
+    val dividendChecked: Int? = null,
+    /** Osinkoehdon tarkistus jäi kesken Yahoon pyyntörajoituksen takia. */
+    val dividendStopped: Boolean = false,
 )
 
 /**
@@ -354,12 +358,17 @@ class WorldScreener(
         val divFilter = settings.divMonths.isNotEmpty() || settings.divPerYear != null
         var checked = 0
         val cal = runCatching { inderes.dividendCalendar() }.getOrDefault(emptyMap())
+        var divStopped = false
         for (r in ordered) {
-            if (picked.size >= settings.count || yahoo.rateLimited) break
+            if (picked.size >= settings.count) break
+            // Ilman osinkoehtoa löydöt näytetään AINA: Yahoon pyyntörajoitus vain jättää osinkoaikataulun hakematta.
+            // Osinkoehdon kanssa aikataulu on pakko tietää, joten rajoituksessa lopetetaan ja kerrotaan siitä.
+            if (divFilter && yahoo.rateLimited) { divStopped = true; break }
             if (divFilter && (r.analysis.fundamentals?.dividendYield ?: 0.0) <= 0.0 && (r.analysis.expected.dividendPart ?: 0.0) <= 0.0) continue
             val sym = r.analysis.holding.symbol
             val sch = cal[sym.uppercase()]?.let { DividendSchedule.fromEvents(it) }
-                ?: divCache.fresh(sym)?.value ?: runCatching { yahoo.dividendSchedule(sym) }.getOrNull()
+                ?: divCache.fresh(sym)?.value
+                ?: if (yahoo.rateLimited) null else runCatching { yahoo.dividendSchedule(sym) }.getOrNull()
                     .also { divCache[sym] = Cached(it, System.currentTimeMillis()) }
             checked++
             if (divFilter) onProgress(Progress("Tarkistetaan osinkoaikataulut", checked, ordered.size))
@@ -372,7 +381,8 @@ class WorldScreener(
         // Seurannassa = Yahoo-analyytikkoarvio TAI Inderes-ennusteet löytyivät (hakemistossa on myös seuraamattomia)
         val coveredCount = rows.count { it.analystRating != null } +
             analyses.count { a -> a.estimates.isNotEmpty() && rows.firstOrNull { it.symbol == a.holding.symbol }?.analystRating == null }
-        ScreenResult(best, ranked, rows.size, coveredCount, toAnalyze.size, analyses.size, ok.size, yahoo.rateLimited, failed.toList())
+        ScreenResult(best, ranked, rows.size, coveredCount, toAnalyze.size, analyses.size, ordered.size, yahoo.rateLimited, failed.toList(),
+            dividendChecked = if (divFilter) checked else null, dividendStopped = divStopped)
     }
 
     /** Vanha rajapinta (oletusasetukset, palauttaa vain parhaat). */

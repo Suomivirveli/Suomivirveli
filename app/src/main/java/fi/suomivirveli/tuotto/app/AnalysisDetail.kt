@@ -274,6 +274,8 @@ fun WorldScreenCard(
     onCancel: () -> Unit,
     onOpen: (Analysis) -> Unit,
     onSettings: (ScreenSettings) -> Unit = {},
+    /** Salkun tunnukset (isoilla kirjaimilla): löydöt näytetään aina, salkussa olevat merkitään. */
+    owned: Set<String> = emptySet(),
 ) {
     var showSettings by remember { mutableStateOf(false) }
     val st = s.settings
@@ -319,6 +321,8 @@ fun WorldScreenCard(
                             Text("${i + 1}.", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(a.holding.name, fontWeight = FontWeight.SemiBold)
+                                if (a.holding.symbol.uppercase() in owned || a.holding.dataSymbol?.uppercase() in owned)
+                                    Text("📁 Salkussa", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                 val n = a.fundamentals?.analystCount
                                 Text("${a.holding.symbol} · ${a.holding.note ?: ""}" +
                                     (if (a.estimates.isNotEmpty()) " · Inderes" else n?.let { " · $it anal." } ?: ""),
@@ -350,6 +354,18 @@ fun WorldScreenCard(
                         }
                     }
                     s.result?.let { r ->
+                        if (rankedList.isEmpty()) Text(
+                            when {
+                                r.eligible == 0 -> "Ei löytynyt yhtään yhtiötä: analysoiduista ${fmtInt(r.analyzed)} yhtiöstä yksikään ei täyttänyt " +
+                                    "kaikkia ehtoja (ei riskivaroituksia, luotettavuus, tunnuslukurajat). Väljennä rajoja tai lisää maita."
+                                r.dividendStopped -> "${fmtInt(r.eligible)} yhtiötä täytti muut ehdot, mutta osinkoaikataulun tarkistus jäi kesken " +
+                                    "Yahoon pyyntörajoituksen takia. Yritä muutaman minuutin päästä uudelleen."
+                                r.dividendChecked != null -> "${fmtInt(r.eligible)} yhtiötä täytti muut ehdot, mutta yhdenkään osinkoaikataulu " +
+                                    "ei osunut valittuihin kuukausiin / osinkomäärään."
+                                else -> "Ei näytettäviä yhtiöitä."
+                            }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WarnColor)
+                        else if (r.dividendStopped) Text("⚠ Osinkoaikataulun tarkistus jäi kesken (Yahoon pyyntörajoitus): listalla voi olla vähemmän kuin ${st.count}.",
+                            fontSize = 12.sp, color = WarnColor)
                         Text("Seulottu ${fmtInt(r.scanned)} yhtiötä · seurannassa ${fmtInt(r.covered)} · analysoitu ${fmtInt(r.analyzed)}/${fmtInt(r.toAnalyze)} · ehdot täyttää ${fmtInt(r.eligible)}",
                             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (r.rateLimited) Text("⚠ Yahoo rajoitti hakuja: analysoitu ${fmtInt(r.analyzed)}/${fmtInt(r.toAnalyze)}, tulos voi olla puutteellinen. Yritä muutaman minuutin päästä uudelleen – jo analysoidut tulevat välimuistista.",
