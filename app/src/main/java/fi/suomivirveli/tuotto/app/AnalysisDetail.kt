@@ -297,19 +297,30 @@ fun WorldScreenCard(
         Column(Modifier.padding(14.dp)) {
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode, beatMe = false, cashMode = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it, beatMe = false, cashMode = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode, beatMe = false, cashMode = false, magic = false, pegy = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it, beatMe = false, cashMode = false, magic = false, pegy = false)) }, enabled = !s.running)
                 Text("⭐ Parhaat 5 tutkituilla tekijöillä (ohittaa kaikki muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(beatMe = !st.beatMe, bestMode = false, cashMode = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.beatMe, onCheckedChange = { onSettings(st.copy(beatMe = it, bestMode = false, cashMode = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(beatMe = !st.beatMe, bestMode = false, cashMode = false, magic = false, pegy = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.beatMe, onCheckedChange = { onSettings(st.copy(beatMe = it, bestMode = false, cashMode = false, magic = false, pegy = false)) }, enabled = !s.running)
                 Text("🏆 Etsi parempia kuin minä (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(cashMode = !st.cashMode, bestMode = false, beatMe = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.cashMode, onCheckedChange = { onSettings(st.copy(cashMode = it, bestMode = false, beatMe = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(cashMode = !st.cashMode, bestMode = false, beatMe = false, magic = false, pegy = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.cashMode, onCheckedChange = { onSettings(st.copy(cashMode = it, bestMode = false, beatMe = false, magic = false, pegy = false)) }, enabled = !s.running)
                 Text("💶 5 parasta kassavirtaa sijoitukselle (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            // Kaavahaut: toinen tai molemmat (molemmat = yhtiön on oltava kummankin kärjessä)
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(magic = !st.magic, bestMode = false, beatMe = false, cashMode = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.magic, onCheckedChange = { onSettings(st.copy(magic = it, bestMode = false, beatMe = false, cashMode = false)) }, enabled = !s.running)
+                Text("🧮 Greenblattin taikakaava", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(pegy = !st.pegy, bestMode = false, beatMe = false, cashMode = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.pegy, onCheckedChange = { onSettings(st.copy(pegy = it, bestMode = false, beatMe = false, cashMode = false)) }, enabled = !s.running)
+                Text("📐 Lynchin PEGY", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             // Valinnaiset kriteerit: koskevat kaikkia hakuja
             Row(verticalAlignment = Alignment.CenterVertically,
@@ -322,7 +333,7 @@ fun WorldScreenCard(
                 androidx.compose.material3.Checkbox(checked = st.noAdr, onCheckedChange = { onSettings(st.copy(noAdr = it)) }, enabled = !s.running)
                 Text("ADR-osakkeet pois (yhtiö näytetään kotipörssin listauksella)", fontSize = 12.sp)
             }
-            if (st.cashMode || st.beatMe || st.bestMode) {
+            if (st.cashMode || st.beatMe || st.bestMode || st.magic || st.pegy) {
                 val defCap = st.copy(modeMinCapUsd = null).effective().minCapUsd
                 LimitField("Markkina-arvo ≥ milj. $ (tyhjä = ${(defCap / 1e6).toLong()})", st.modeMinCapUsd?.let { it / 1e6 }, percent = false,
                     Modifier.fillMaxWidth()) { onSettings(st.copy(modeMinCapUsd = it?.let { v -> v * 1e6 })) }
@@ -340,7 +351,21 @@ fun WorldScreenCard(
                     Text("EPS-ennusteen suunta ei laskeva", fontSize = 12.sp)
                 }
             }
-            if (st.cashMode) {
+            if (st.pegy) LimitField("PEGY: kasvu enintään % (tyhjä = ei rajaa)", st.pegyMaxGrowth, percent = true, Modifier.fillMaxWidth()) {
+                onSettings(st.copy(pegyMaxGrowth = it)) }
+            if (st.magic || st.pegy) {
+                Text(listOfNotNull(
+                    if (st.magic) "Taikakaava: sija tulostuoton EBIT/EV ja pääoman tuoton EBIT/(nettokäyttöpääoma + käyttöomaisuus) mukaan, " +
+                        "sijojen summa, pienin paras. Rahoitusyhtiöt sekä sähkö- ja vesilaitokset eivät kuulu kaavaan. " +
+                        "EBIT ennusteesta: ennustetulos × yhtiön EBIT/nettotulos-suhde viimeisimmästä tilinpäätöksestä; " +
+                        "nettovelka ennusteesta tai viimeisimmästä taseesta; sijoitettu pääoma viimeisimmästä taseesta (tase-ennusteita ei ole)." else null,
+                    if (st.pegy) "PEGY = P/E ÷ (EPS-kasvu % + osinkotuotto %), pienin paras, alle 1 Lynchin houkutteleva. " +
+                        "P/E ja osinko 12 kk ennuste; kasvu Inderesin 3 vuoden EPS-ennusteista, muille analyytikoiden ensi vuoden kasvu, rajattuna ylärajaan " +
+                        "(Lynch tarkoitti kestävää kasvua; pohjalta palautuva tulos voi muuten antaa satojen prosenttien kasvun)." else null,
+                    if (st.magic && st.pegy) "Molemmat: yhtiön on läpäistävä kumpikin kaava, järjestys sijojen keskiarvon mukaan." else null,
+                    "Haku: koko maailma, ≥ 3 analyytikkoa tai Inderes, ei ennusteisiin perustuvia riskivaroituksia, 10 parasta.",
+                ).joinToString(" "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (st.cashMode) {
                 Text("Kassavirta sinulle = 12 kk ennustettu osinko. " +
                     "Haku: koko maailma, ≥ 3 analyytikkoa tai Inderes, ei ennusteisiin perustuvia riskivaroituksia. " +
                     "Jako-osuus = ennusteosinko / ennuste-EPS; velkaantumisaste = Inderesin ennuste, varalla viimeisin tase (ei rahoitusyhtiöille); " +
@@ -475,7 +500,7 @@ fun WorldScreenCard(
                     }
                     s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Button(onClick = onRun, enabled = st.regions.isNotEmpty()) {
-                        Text(if (s.results.isEmpty()) (if (st.cashMode) "Etsi 5 parasta kassavirtaa" else if (st.beatMe) "Etsi parempia kuin minä" else if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
+                        Text(if (s.results.isEmpty()) (if (st.magic && st.pegy) "Etsi molemmilla kaavoilla" else if (st.magic) "Etsi taikakaavalla" else if (st.pegy) "Etsi PEGY-kaavalla" else if (st.cashMode) "Etsi 5 parasta kassavirtaa" else if (st.beatMe) "Etsi parempia kuin minä" else if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
                     }
                 }
             }

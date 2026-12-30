@@ -153,6 +153,50 @@ class YahooClient(client: OkHttpClient? = null) {
         return parseBalance(body)
     }
 
+    /**
+     * Taikakaavan tilinpäätöserät viimeisimmästä vuositilinpäätöksestä (Yahoon aikasarja, tilinpäätösvaluutta):
+     * EBIT, nettotulos, lyhytaikaiset varat ja velat, kassa, lyhytaikainen korollinen velka, aineelliset käyttöomaisuushyödykkeet.
+     */
+    fun capitalData(symbol: String): CapitalData? {
+        val enc = URLEncoder.encode(symbol, "UTF-8")
+        val now = System.currentTimeMillis() / 1000
+        val url = "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/$enc" +
+            "?type=annualEBIT,annualNetIncome,annualCurrentAssets,annualCurrentLiabilities,annualCashAndCashEquivalents," +
+            "annualCurrentDebt,annualNetPPE&period1=${now - 4 * 365 * 86400L}&period2=$now"
+        val (code, body) = runCatching { get(url) }.getOrNull() ?: return null
+        if (code != 200) return null
+        return parseCapitalData(body)
+    }
+
+    fun parseCapitalData(body: String): CapitalData? {
+        val res = runCatching { json.parseToJsonElement(body).obj?.get("timeseries").obj?.get("result").arr }.getOrNull() ?: return null
+        val m = res.mapNotNull { e ->
+            val o = e.obj ?: return@mapNotNull null
+            val type = o["meta"].obj?.get("type").arr?.firstOrNull().str ?: return@mapNotNull null
+            val v = o[type].arr?.lastOrNull { it.obj?.get("reportedValue") != null }.obj?.get("reportedValue").obj?.get("raw").num
+            v?.let { type.removePrefix("annual") to it }
+        }.toMap()
+        if (m.isEmpty()) return null
+        return CapitalData(m["EBIT"], m["NetIncome"], m["CurrentAssets"], m["CurrentLiabilities"],
+            m["CashAndCashEquivalents"], m["CurrentDebt"], m["NetPPE"])
+    }
+
+    data class CapitalData(
+        val ebit: Double?, val netIncome: Double?, val currentAssets: Double?, val currentLiabilities: Double?,
+        val cash: Double?, val currentDebt: Double?, val netPpe: Double?,
+    ) {
+        /** Greenblattin sijoitettu pääoma: nettokäyttöpääoma (ilman kassaa ja lyhytaikaista korollista velkaa, vähintään 0) + aineelliset käyttöomaisuushyödykkeet. */
+        val capital: Double? get() {
+            val ppe = netPpe ?: return null
+            val ca = currentAssets ?: return null
+            val cl = currentLiabilities ?: return null
+            val nwc = (ca - (cash ?: 0.0)) - (cl - (currentDebt ?: 0.0))
+            return (maxOf(nwc, 0.0) + ppe).takeIf { it > 0 }
+        }
+        /** EBIT / nettotulos (valuutaton suhde: korot ja verot). */
+        val ebitToNet: Double? get() = if (ebit != null && netIncome != null && ebit > 0 && netIncome > 0) ebit / netIncome else null
+    }
+
     fun parseBalance(body: String): Pair<Double?, Double?> {
         val res = runCatching { json.parseToJsonElement(body).obj?.get("timeseries").obj?.get("result").arr }.getOrNull() ?: return null to null
         val m = res.mapNotNull { e ->

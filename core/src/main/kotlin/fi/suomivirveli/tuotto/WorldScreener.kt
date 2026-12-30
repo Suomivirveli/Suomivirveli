@@ -86,10 +86,16 @@ data class ScreenSettings(
     val cashMaxYield: Double? = 0.15,
     val cashMaxGearing: Double? = 1.0,
     val cashEpsNotFalling: Boolean = true,
+    /** Kaavahaut: Greenblattin taikakaava ja/tai Lynchin PEGY (molemmat = yhtiön on oltava kummankin kärjessä). Ohittavat muut. */
+    val magic: Boolean = false,
+    val pegy: Boolean = false,
+    /** PEGY:n kasvun yläraja (null = ei rajaa). */
+    val pegyMaxGrowth: Double? = Formulas.DEFAULT_PEGY_MAX_GROWTH,
 ) {
     /** Asetukset, joilla haku oikeasti ajetaan: parhaat 5 / parempia kuin minä -tilassa kiinteät, muuten nämä. */
     fun effective(): ScreenSettings {
         val base = when {
+            magic || pegy -> formulaSettings(magic, pegy)
             cashMode -> cashFive()
             beatMe -> beatMeSettings(my)
             bestMode -> bestFive()
@@ -98,7 +104,7 @@ data class ScreenSettings(
         // Käyttäjän valinnaiset kriteerit säilyvät erikoishaussakin
         return base.copy(minCapUsd = modeMinCapUsd ?: base.minCapUsd, noPolitical = noPolitical, noAdr = noAdr,
             modeMinCapUsd = modeMinCapUsd, cashMaxPayout = cashMaxPayout, cashMaxYield = cashMaxYield,
-            cashMaxGearing = cashMaxGearing, cashEpsNotFalling = cashEpsNotFalling)
+            cashMaxGearing = cashMaxGearing, cashEpsNotFalling = cashEpsNotFalling, magic = magic, pegy = pegy, pegyMaxGrowth = pegyMaxGrowth)
     }
 
     /** Montako annetuista omista luvuista yhtiö ylittää, ja mitkä. */
@@ -188,6 +194,11 @@ data class ScreenSettings(
             val c = a.fundamentals?.country?.lowercase() ?: return false
             return c == "china" || c == "hong kong" || c == "macau" || c == "macao"
         }
+
+        /** Kaavahaku: kaikki maat, markkina-arvo ≥ 1 mrd $ (muutettavissa), ≥ 3 analyytikkoa tai Inderes, kohtalainen luotettavuus, 10 parasta. */
+        fun formulaSettings(magic: Boolean, pegy: Boolean) = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null,
+            regions = WorldScreener.REGIONS.map { it.code }.toSet(), minAnalysts = 3, includeInderes = true, count = 10,
+            sortMode = SortMode.EXPECTED, minReliability = Reliability.Level.MEDIUM, magic = magic, pegy = pegy)
 
         fun cashFive() = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null, regions = WorldScreener.REGIONS.map { it.code }.toSet(),
             minAnalysts = 3, includeInderes = true, count = 5, sortMode = SortMode.DIVIDEND,
@@ -285,6 +296,8 @@ class WorldScreener(
     companion object {
         /** Seulonnan turvaraja sivuille maata kohden (250 yhtiötä/sivu). */
         const val MAX_PAGES_PER_REGION = 40
+        /** Montako lupaavinta saa taikakaavan tilinpäätöshaun (rajoittaa Yahoo-pyyntöjä). */
+        const val MAGIC_FETCH = 150
         /** Välimuistin voimassaolo. */
         const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
 
@@ -377,6 +390,8 @@ class WorldScreener(
     fun eligible(a: Analysis): Boolean = Companion.eligible(a)
 
     data class Progress(val step: String, val done: Int, val total: Int)
+    private val NB = '\u00A0'
+
 
     private data class Cached<T>(val value: T, val at: Long)
     private val fundCache = ConcurrentHashMap<String, Cached<Fundamentals?>>()
@@ -418,6 +433,58 @@ class WorldScreener(
         val cur = r.currency ?: return null
         val fx = yahoo.fxRate(cur, "USD") ?: return null
         return price * shares * fx
+    }
+
+    private val capCache = ConcurrentHashMap<String, Cached<YahooClient.CapitalData?>>()
+
+    /**
+     * Taikakaava / PEGY / molemmat. Taikakaavan tilinpäätöserät haetaan vain lupaavimmille (esijärjestys ennusteen
+     * E/P:n ja ROE:n mukaan), jotta Yahoo ei rajoita hakuja.
+     */
+    private suspend fun formulaOrder(ok: List<Analysis>, st: ScreenSettings, onProgress: (Progress) -> Unit): List<Ranked> = coroutineScope {
+        fun key(a: Analysis) = InderesClient.matchKey(a.holding.name)
+        val uniq = ok.distinctBy { key(it) }
+        val magicRank: Map<String, Pair<Int, Formulas.Magic>> = if (st.magic) {
+            val pre = uniq.filter { !Formulas.excludedFromMagic(it) }.sortedByDescending { a ->
+                val k = KeyFigures.of(a); (k.forwardPe?.takeIf { it > 0 }?.let { 1 / it } ?: 0.0) + (k.roe ?: 0.0)
+            }.take(MAGIC_FETCH)
+            val done = AtomicInteger(0)
+            val gate = Semaphore(4)
+            val m = pre.map { a ->
+                async {
+                    gate.withPermit {
+                        val sym = a.holding.symbol
+                        // Haetaan rajoituksesta huolimatta (pyyntö odottaa ja yrittää uudelleen); vain onnistunut tulos välimuistiin
+                        val c = capCache.fresh(sym)?.value
+                            ?: runCatching { yahoo.capitalData(sym) }.getOrNull()?.also { capCache[sym] = Cached(it, System.currentTimeMillis()) }
+                        onProgress(Progress("Haetaan taikakaavan tilinpäätöserät", done.incrementAndGet(), pre.size))
+                        Formulas.magic(a, c)?.let { a to it }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+            val ey = m.sortedByDescending { it.second.earningsYield }.mapIndexed { i, p -> key(p.first) to i + 1 }.toMap()
+            val roc = m.sortedByDescending { it.second.returnOnCapital }.mapIndexed { i, p -> key(p.first) to i + 1 }.toMap()
+            m.sortedBy { ey[key(it.first)]!! + roc[key(it.first)]!! }
+                .mapIndexed { i, p -> key(p.first) to ((i + 1) to p.second) }.toMap()
+        } else emptyMap()
+        val pegyRank: Map<String, Pair<Int, Formulas.Pegy>> = if (st.pegy) {
+            uniq.mapNotNull { a -> Formulas.pegy(a, st.pegyMaxGrowth)?.let { a to it } }.sortedBy { it.second.value }
+                .mapIndexed { i, p -> key(p.first) to ((i + 1) to p.second) }.toMap()
+        } else emptyMap()
+        fun magicText(m: Formulas.Magic, r: Int) = "Taikakaava sija $r: tulostuotto EBIT/EV ${ReturnModel.fmt1(m.earningsYield * 100)}${NB}%, " +
+            "pääoman tuotto ${ReturnModel.pct0(m.returnOnCapital).replace(" ", NB.toString())}"
+        fun pegyText(p: Formulas.Pegy, r: Int) = "PEGY sija $r: ${ReturnModel.fmt2(p.value)} = P/E ${ReturnModel.fmt1(p.pe)} ÷ " +
+            "(kasvu ${ReturnModel.fmt1(p.growth * 100)}${NB}%" + (if (st.pegyMaxGrowth != null && p.growth >= st.pegyMaxGrowth) " (yläraja)" else "") + " + osinko ${ReturnModel.fmt1(p.dividend * 100)}${NB}%)" +
+            if (p.value < 1) " · alle 1" else ""
+        uniq.mapNotNull { a ->
+            val k = key(a)
+            val m = magicRank[k]; val p = pegyRank[k]
+            when {
+                st.magic && st.pegy -> if (m != null && p != null) Triple(a, (m.first + p.first) / 2.0, magicText(m.second, m.first) + " · " + pegyText(p.second, p.first)) else null
+                st.magic -> m?.let { Triple(a, it.first.toDouble(), magicText(it.second, it.first)) }
+                else -> p?.let { Triple(a, it.first.toDouble(), pegyText(it.second, it.first)) }
+            }
+        }.sortedBy { it.second }.map { (a, avg, note) -> Ranked(0, a, avgRank = avg, note = note) }
     }
 
     /** Uusi rajapinta: kattava ja säädettävä haku. */
@@ -515,7 +582,9 @@ class WorldScreener(
                 (!settings.noAdr || !ScreenSettings.isAdr(a))                            // ADR:t pois (valinnainen); kotipörssin listaus jää
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
-        val ordered = if (settings.cashMode) {
+        val ordered = if (settings.magic || settings.pegy) {
+            formulaOrder(ok, settings, onProgress)
+        } else if (settings.cashMode) {
             ok.filter { ScreenSettings.cashRisk(it, settings) == null }
                 .sortedByDescending { it.expected.dividendPart ?: 0.0 }
                 .map { a -> val k = KeyFigures.of(a)

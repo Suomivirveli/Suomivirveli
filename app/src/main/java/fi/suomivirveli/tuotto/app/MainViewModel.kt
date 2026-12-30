@@ -146,6 +146,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putBoolean("scr_best", s.bestMode)
             .putBoolean("scr_beatme", s.beatMe)
             .putBoolean("scr_cash", s.cashMode)
+            .putBoolean("scr_magic", s.magic)
+            .putBoolean("scr_pegy", s.pegy)
+            .putString("scr_pegyg", s.pegyMaxGrowth?.toString() ?: "")
             .putBoolean("scr_nopol", s.noPolitical)
             .putBoolean("scr_noadr", s.noAdr)
             .putBoolean("scr_cepsok", s.cashEpsNotFalling)
@@ -174,6 +177,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             bestMode = prefs.getBoolean("scr_best", false),
             beatMe = prefs.getBoolean("scr_beatme", false),
             cashMode = prefs.getBoolean("scr_cash", false),
+            magic = prefs.getBoolean("scr_magic", false),
+            pegy = prefs.getBoolean("scr_pegy", false),
+            pegyMaxGrowth = prefs.getString("scr_pegyg", null).let { if (it == null) fi.suomivirveli.tuotto.Formulas.DEFAULT_PEGY_MAX_GROWTH else it.toDoubleOrNull() },
             noPolitical = prefs.getBoolean("scr_nopol", true),
             noAdr = prefs.getBoolean("scr_noadr", true),
             cashEpsNotFalling = prefs.getBoolean("scr_cepsok", true),
