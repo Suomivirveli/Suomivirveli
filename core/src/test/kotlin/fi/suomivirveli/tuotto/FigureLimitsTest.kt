@@ -200,6 +200,8 @@ class CashModeTest {
         assertEquals("kotimaa ei tiedossa", p("X.SA", null))
         assertEquals(null, p("OSB.L", "United Kingdom"))
         assertEquals(null, p("NOKIA.HE", null))
+        assertEquals("Kiina / Hongkong", p("PDD", "Ireland"))          // Temu/Pinduoduo, kotipaikka Irlanti
+        assertEquals("Kiina / Hongkong", p("YUMC", "United States"))
         assertEquals(null, p("NVDA", "United States"))
     }
 
@@ -213,5 +215,6 @@ class CashModeTest {
         assertFalse(adr("ACN", "Ireland"))             // Accenture: tavallinen osake
         assertFalse(adr("SHOP", "Canada"))
         assertTrue(adr("RYAAY", "Ireland", "Ryanair Holdings plc ADR"))
+        assertTrue(adr("PDD", "Ireland", "PDD Holdings Inc."))
     }
 }

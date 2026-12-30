@@ -183,12 +183,22 @@ data class ScreenSettings(
         fun isAdr(a: Analysis): Boolean {
             val name = a.holding.name.uppercase()
             if (Regex("\\bAD[RS]\\b").containsMatchIn(name)) return true
+            if (a.holding.symbol.uppercase() in KNOWN_ADS) return true
             if (a.holding.symbol.contains('.')) return false
             val c = a.fundamentals?.country?.lowercase() ?: return false
             return c !in US_ORDINARY_COUNTRIES
         }
 
+        /**
+         * Kiinassa toimivat yhtiöt, joiden kotipaikka on muualla: Yahoon maa ei paljasta riskiä.
+         * PDD Holdings (Pinduoduo/Temu) on siirtänyt kotipaikkansa Irlantiin ja on Nasdaqissa ADS-todistuksena;
+         * Yum China on USA-yhtiö, jonka liiketoiminta on kokonaan Kiinassa.
+         */
+        private val CHINA_OPERATED = setOf("PDD", "YUMC")
+        private val KNOWN_ADS = setOf("PDD")
+
         fun chinaRisk(a: Analysis): Boolean {
+            if (a.holding.symbol.uppercase() in CHINA_OPERATED) return true
             val sfx = a.holding.symbol.substringAfterLast('.', "").uppercase()
             if (sfx in setOf("HK", "SS", "SZ")) return true
             val c = a.fundamentals?.country?.lowercase() ?: return false
