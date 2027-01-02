@@ -72,6 +72,7 @@ import fi.suomivirveli.tuotto.VixZone
 fun MainScreen(vm: MainViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val screen by vm.screen.collectAsStateWithLifecycle()
+    val indices by vm.indices.collectAsStateWithLifecycle()
     val search by vm.search.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<Analysis?>(null) }
     var detailFromScreen by remember { mutableStateOf(false) }
@@ -169,6 +170,7 @@ fun MainScreen(vm: MainViewModel) {
                         onRun = { vm.runScreener() }, onCancel = { vm.cancelScreener() },
                         onOpen = { detail = it; detailFromScreen = true }, onSettings = { vm.updateScreenSettings(it) })
                 }
+                item { IndexCompareCard(indices, state.analyses, onRun = { vm.runIndices() }, onCancel = { vm.cancelIndices() }) }
                 if (state.holdings.isEmpty()) {
                     item {
                         Card(Modifier.fillMaxWidth()) {

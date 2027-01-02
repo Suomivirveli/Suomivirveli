@@ -73,6 +73,16 @@ data class ScreenState(
     val result: ScreenResult? = null,
 )
 
+data class IndexState(
+    val running: Boolean = false,
+    val step: String = "",
+    val done: Int = 0,
+    val total: Int = 0,
+    val result: fi.suomivirveli.tuotto.IndexComparison? = null,
+    val error: String? = null,
+    val finishedAt: String? = null,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("tuotto", Context.MODE_PRIVATE)
     private val resolver = CompanyResolver()
@@ -128,6 +138,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- Indeksien vertailu (Buffett-indikaattori ja tuotto-odotus samalla mallilla)
+    private val _indices = MutableStateFlow(IndexState())
+    val indices: StateFlow<IndexState> = _indices.asStateFlow()
+    private var indexJob: Job? = null
+
+    fun runIndices() {
+        indexJob?.cancel()
+        _indices.value = IndexState(running = true, step = "Aloitetaan…")
+        indexJob = viewModelScope.launch {
+            val r = runCatching {
+                screener.compareIndices(_state.value.defaultFairPe) { p -> _indices.update { it.copy(step = p.step, done = p.done, total = p.total) } }
+            }
+            _indices.value = IndexState(result = r.getOrNull(), error = r.exceptionOrNull()?.let { it.message ?: "Vertailu epäonnistui" },
+                finishedAt = SimpleDateFormat("d.M.yyyy HH:mm", Locale("fi", "FI")).format(Date()))
+        }
+    }
+
+    fun cancelIndices() { indexJob?.cancel(); _indices.update { it.copy(running = false) } }
+
     fun updateScreenSettings(s: ScreenSettings) {
         _screen.update { it.copy(settings = s) }
         prefs.edit()
@@ -148,6 +177,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .putBoolean("scr_cash", s.cashMode)
             .putBoolean("scr_magic", s.magic)
             .putBoolean("scr_pegy", s.pegy)
+            .putBoolean("scr_buffett", s.buffett)
+            .putString("scr_buf", listOf(s.buffettMinRoe, s.buffettMaxGearing, s.buffettMaxDispersion).joinToString(";") { it?.toString() ?: "" })
             .putString("scr_pegyg", s.pegyMaxGrowth?.toString() ?: "")
             .putBoolean("scr_nopol", s.noPolitical)
             .putBoolean("scr_noadr", s.noAdr)
@@ -161,6 +192,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadScreenSettings(): ScreenSettings {
         val d = ScreenSettings()
         val modeV = prefs.getString("scr_mode", null)?.split(";")?.map { it.toDoubleOrNull() }
+        val bufV = prefs.getString("scr_buf", null)?.split(";")?.map { it.toDoubleOrNull() }
         if (!prefs.contains("scr_min")) return d
         val lim = prefs.getString("scr_lim", "")!!.split(";").map { it.toDoubleOrNull() }
         return ScreenSettings(
@@ -179,6 +211,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             cashMode = prefs.getBoolean("scr_cash", false),
             magic = prefs.getBoolean("scr_magic", false),
             pegy = prefs.getBoolean("scr_pegy", false),
+            buffett = prefs.getBoolean("scr_buffett", false),
+            buffettMinRoe = bufV?.let { it.getOrNull(0) } ?: if (bufV == null) 0.15 else null,
+            buffettMaxGearing = bufV?.let { it.getOrNull(1) } ?: if (bufV == null) 0.5 else null,
+            buffettMaxDispersion = bufV?.let { it.getOrNull(2) } ?: if (bufV == null) 0.3 else null,
             pegyMaxGrowth = prefs.getString("scr_pegyg", null).let { if (it == null) fi.suomivirveli.tuotto.Formulas.DEFAULT_PEGY_MAX_GROWTH else it.toDoubleOrNull() },
             noPolitical = prefs.getBoolean("scr_nopol", true),
             noAdr = prefs.getBoolean("scr_noadr", true),

@@ -298,6 +298,11 @@ class YahooClient(client: OkHttpClient? = null) {
         /** Yahoo "averageAnalystRating", esim. "2.2 - Buy" -> 2.2 (1 = vahva osta … 5 = myy). */
         val analystRating: Double? = null,
         val sharesOutstanding: Double? = null,
+        /** 3 kk keskimääräinen päivävaihto, kpl (pääpörssin tunnistamiseen). */
+        val avgVolume: Double? = null,
+        /** Tilinpäätösvaluutta ja pörssin lyhyt koodi (NMS, GER …). */
+        val financialCurrency: String? = null,
+        val exchangeCode: String? = null,
     )
 
     /**
@@ -371,6 +376,9 @@ class YahooClient(client: OkHttpClient? = null) {
                 fiftyTwoWeekHigh = o["fiftyTwoWeekHigh"].raw,
                 analystRating = o["averageAnalystRating"].str?.substringBefore(' ')?.replace(',', '.')?.toDoubleOrNull(),
                 sharesOutstanding = o["sharesOutstanding"].raw,
+                avgVolume = o["averageDailyVolume3Month"].raw,
+                financialCurrency = o["financialCurrency"].str,
+                exchangeCode = o["exchange"].str,
             )
         }
     }
@@ -464,6 +472,9 @@ class YahooClient(client: OkHttpClient? = null) {
             revisionsUp30 = revs?.get("upLast30days").raw?.toInt(),
             revisionsDown30 = revs?.get("downLast30days").raw?.toInt(),
             epsAnalysts = nextYear?.get("earningsEstimate").obj?.get("numberOfAnalysts").raw?.toInt(),
+            epsNextYearLow = nextYear?.get("earningsEstimate").obj?.get("low").raw,
+            epsNextYearHigh = nextYear?.get("earningsEstimate").obj?.get("high").raw,
+            epsNextYearAvg = nextYear?.get("earningsEstimate").obj?.get("avg").raw,
             revenueEstimateThisYear = thisYear?.get("revenueEstimate").obj?.get("avg").raw?.takeIf { it > 0 },
             revenueEstimateNextYear = nextYear?.get("revenueEstimate").obj?.get("avg").raw?.takeIf { it > 0 },
             revenueAnalysts = nextYear?.get("revenueEstimate").obj?.get("numberOfAnalysts").raw?.toInt()?.takeIf { it > 0 },

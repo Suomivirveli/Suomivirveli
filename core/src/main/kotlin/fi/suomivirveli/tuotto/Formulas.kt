@@ -60,4 +60,34 @@ object Formulas {
         if (sum <= 0.01) return null
         return Pegy(pe / (sum * 100), pe, g, d)
     }
+
+    /**
+     * Buffett-henkinen laatu kohtuuhintaan, ennusteista (Buffett itse torjui ennusteet, joten tämä on tulkinta):
+     *  - Berkshiren yritysostokriteerit: hyvä oman pääoman tuotto vähällä velalla, tasainen tuloskyky, järkevä hinta
+     *  - Frazzini–Kabiller–Pedersen, "Buffett's Alpha" (FAJ 2018): tuotto selittyy laadulla, halpuudella ja matalalla riskillä
+     * Ennusteversio: ROE ennustevuoden omasta pääomasta, nettovelkaantumisaste (Inderesin ennuste, varalla viimeisin tase),
+     * tuloskyvyn tasaisuus = analyytikoiden ensi vuoden EPS-ennusteiden hajonta, tulos ei ennusteen mukaan laske.
+     * Järjestys: sija ennuste-ROE:n ja tulostuoton (1 / ennuste-P/E) mukaan, sijojen summa.
+     */
+    data class BuffettLimits(val minRoe: Double? = 0.15, val maxGearing: Double? = 0.5, val maxDispersion: Double? = 0.3)
+    data class Buffett(val roe: Double, val earningsYield: Double, val gearing: Double?, val dispersion: Double?, val growth: Double?)
+
+    /** Buffett-luvut tai syy, miksi yhtiö ei kelpaa (Pair.second). */
+    fun buffett(a: Analysis, lim: BuffettLimits = BuffettLimits()): Pair<Buffett?, String?> {
+        val f = a.fundamentals ?: return null to "ei tunnuslukuja"
+        val k = KeyFigures.of(a)
+        val pe = k.forwardPe?.takeIf { it > 0 } ?: return null to "ei P/E-ennustetta"
+        val roe = k.roe?.takeIf { k.roeForward } ?: return null to "ei ROE-ennustetta"
+        lim.minRoe?.let { if (roe < it - 1e-9) return null to "ROE alle ${ReturnModel.pct0(it)}" }
+        val gear = k.netGearing
+        if (f.finKind == Fundamentals.FinKind.NONE) lim.maxGearing?.let { m ->
+            if ((gear ?: return null to "velkaantumisaste puuttuu") > m + 1e-9) return null to "velkaantumisaste yli ${ReturnModel.pct0(m)}" }
+        val disp = f.epsDispersion
+        lim.maxDispersion?.let { m -> if ((disp ?: return null to "ennusteiden hajonta ei tiedossa") > m + 1e-9) return null to "ennusteiden hajonta yli ${ReturnModel.pct0(m)}" }
+        val g = k.pegGrowth
+        if (g != null && g < 0) return null to "tulosennuste laskeva"
+        val t = EpsTrend.of(a).level
+        if (t == EpsTrend.Level.DOWN || t == EpsTrend.Level.STRONG_DOWN) return null to "EPS-ennusteita lasketaan"
+        return Buffett(roe, 1 / pe, gear.takeIf { f.finKind == Fundamentals.FinKind.NONE }, disp, g) to null
+    }
 }

@@ -145,6 +145,10 @@ data class Fundamentals(
     val revisionsDown30: Int? = null,
     /** EPS-ennusteen (+1y) laatineiden analyytikoiden määrä. */
     val epsAnalysts: Int? = null,
+    /** Ensi vuoden (+1y) EPS-ennusteiden alin, ylin ja keskiarvo (Yahoo earningsEstimate) – ennusteiden hajonta. */
+    val epsNextYearLow: Double? = null,
+    val epsNextYearHigh: Double? = null,
+    val epsNextYearAvg: Double? = null,
     /** Liikevaihtoennusteet: kuluva (0y) ja ensi (+1y) tilikausi, keskiarvo ([estimateCurrency]). */
     val revenueEstimateThisYear: Double? = null,
     val revenueEstimateNextYear: Double? = null,
@@ -161,6 +165,14 @@ data class Fundamentals(
     /** EPS-ennusteen (+1y) muutos 90 päivässä, desimaali. */
     val epsRevision90d: Double? get() =
         if (epsNextYearNow != null && epsNextYear90d != null && epsNextYear90d > 0) epsNextYearNow / epsNextYear90d - 1 else null
+
+    /** Analyytikoiden ensi vuoden EPS-ennusteiden hajonta: (ylin − alin) / |keskiarvo|. null = ei laskettavissa. */
+    val epsDispersion: Double? get() {
+        val lo = epsNextYearLow ?: return null; val hi = epsNextYearHigh ?: return null
+        val avg = (epsNextYearAvg ?: epsNextYearNow)?.takeIf { kotlin.math.abs(it) > 1e-9 } ?: return null
+        if (hi < lo || (epsAnalysts ?: 0) < 2) return null
+        return (hi - lo) / kotlin.math.abs(avg)
+    }
 
     /** Rahoitusalan ryhmä velkavipuarvioon. */
     enum class FinKind { NONE, BANK, INSURER, OTHER_FINANCIAL }

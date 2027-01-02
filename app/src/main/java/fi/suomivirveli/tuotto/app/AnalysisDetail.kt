@@ -297,18 +297,18 @@ fun WorldScreenCard(
         Column(Modifier.padding(14.dp)) {
             Text("🌍 Maailman parhaat tuotto-odotukset", fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode, beatMe = false, cashMode = false, magic = false, pegy = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it, beatMe = false, cashMode = false, magic = false, pegy = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(bestMode = !st.bestMode, beatMe = false, cashMode = false, magic = false, pegy = false, buffett = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.bestMode, onCheckedChange = { onSettings(st.copy(bestMode = it, beatMe = false, cashMode = false, magic = false, pegy = false, buffett = false)) }, enabled = !s.running)
                 Text("⭐ Parhaat 5 tutkituilla tekijöillä (ohittaa kaikki muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(beatMe = !st.beatMe, bestMode = false, cashMode = false, magic = false, pegy = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.beatMe, onCheckedChange = { onSettings(st.copy(beatMe = it, bestMode = false, cashMode = false, magic = false, pegy = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(beatMe = !st.beatMe, bestMode = false, cashMode = false, magic = false, pegy = false, buffett = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.beatMe, onCheckedChange = { onSettings(st.copy(beatMe = it, bestMode = false, cashMode = false, magic = false, pegy = false, buffett = false)) }, enabled = !s.running)
                 Text("🏆 Etsi parempia kuin minä (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(cashMode = !st.cashMode, bestMode = false, beatMe = false, magic = false, pegy = false)) }) {
-                androidx.compose.material3.Checkbox(checked = st.cashMode, onCheckedChange = { onSettings(st.copy(cashMode = it, bestMode = false, beatMe = false, magic = false, pegy = false)) }, enabled = !s.running)
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(cashMode = !st.cashMode, bestMode = false, beatMe = false, magic = false, pegy = false, buffett = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.cashMode, onCheckedChange = { onSettings(st.copy(cashMode = it, bestMode = false, beatMe = false, magic = false, pegy = false, buffett = false)) }, enabled = !s.running)
                 Text("💶 5 parasta kassavirtaa sijoitukselle (ohittaa muut asetukset)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             // Kaavahaut: toinen tai molemmat (molemmat = yhtiön on oltava kummankin kärjessä)
@@ -322,6 +322,11 @@ fun WorldScreenCard(
                 androidx.compose.material3.Checkbox(checked = st.pegy, onCheckedChange = { onSettings(st.copy(pegy = it, bestMode = false, beatMe = false, cashMode = false)) }, enabled = !s.running)
                 Text("📐 Lynchin PEGY", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(buffett = !st.buffett, bestMode = false, beatMe = false, cashMode = false)) }) {
+                androidx.compose.material3.Checkbox(checked = st.buffett, onCheckedChange = { onSettings(st.copy(buffett = it, bestMode = false, beatMe = false, cashMode = false)) }, enabled = !s.running)
+                Text("🏛️ Buffett-henkinen laatu kohtuuhintaan", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
             // Valinnaiset kriteerit: koskevat kaikkia hakuja
             Row(verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable(enabled = !s.running) { onSettings(st.copy(noPolitical = !st.noPolitical)) }) {
@@ -333,7 +338,7 @@ fun WorldScreenCard(
                 androidx.compose.material3.Checkbox(checked = st.noAdr, onCheckedChange = { onSettings(st.copy(noAdr = it)) }, enabled = !s.running)
                 Text("ADR-osakkeet pois (yhtiö näytetään kotipörssin listauksella)", fontSize = 12.sp)
             }
-            if (st.cashMode || st.beatMe || st.bestMode || st.magic || st.pegy) {
+            if (st.cashMode || st.beatMe || st.bestMode || st.formulaMode) {
                 val defCap = st.copy(modeMinCapUsd = null).effective().minCapUsd
                 LimitField("Markkina-arvo ≥ milj. $ (tyhjä = ${(defCap / 1e6).toLong()})", st.modeMinCapUsd?.let { it / 1e6 }, percent = false,
                     Modifier.fillMaxWidth()) { onSettings(st.copy(modeMinCapUsd = it?.let { v -> v * 1e6 })) }
@@ -353,7 +358,15 @@ fun WorldScreenCard(
             }
             if (st.pegy) LimitField("PEGY: kasvu enintään % (tyhjä = ei rajaa)", st.pegyMaxGrowth, percent = true, Modifier.fillMaxWidth()) {
                 onSettings(st.copy(pegyMaxGrowth = it)) }
-            if (st.magic || st.pegy) {
+            if (st.buffett) {
+                Text("Buffett-rajat (ennusteista, tyhjä = ei rajaa):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LimitField("ROE ≥ %", st.buffettMinRoe, percent = true, Modifier.weight(1f)) { onSettings(st.copy(buffettMinRoe = it)) }
+                    LimitField("Velkaant. ≤ %", st.buffettMaxGearing, percent = true, Modifier.weight(1f)) { onSettings(st.copy(buffettMaxGearing = it)) }
+                    LimitField("Hajonta ≤ %", st.buffettMaxDispersion, percent = true, Modifier.weight(1f)) { onSettings(st.copy(buffettMaxDispersion = it)) }
+                }
+            }
+            if (st.formulaMode) {
                 Text(listOfNotNull(
                     if (st.magic) "Taikakaava: sija tulostuoton EBIT/EV ja pääoman tuoton EBIT/(nettokäyttöpääoma + käyttöomaisuus) mukaan, " +
                         "sijojen summa, pienin paras. Rahoitusyhtiöt sekä sähkö- ja vesilaitokset eivät kuulu kaavaan. " +
@@ -362,7 +375,12 @@ fun WorldScreenCard(
                     if (st.pegy) "PEGY = P/E ÷ (EPS-kasvu % + osinkotuotto %), pienin paras, alle 1 Lynchin houkutteleva. " +
                         "P/E ja osinko 12 kk ennuste; kasvu Inderesin 3 vuoden EPS-ennusteista, muille analyytikoiden ensi vuoden kasvu, rajattuna ylärajaan " +
                         "(Lynch tarkoitti kestävää kasvua; pohjalta palautuva tulos voi muuten antaa satojen prosenttien kasvun)." else null,
-                    if (st.magic && st.pegy) "Molemmat: yhtiön on läpäistävä kumpikin kaava, järjestys sijojen keskiarvon mukaan." else null,
+                    if (st.buffett) "Buffett: Berkshiren yritysostokriteerit (hyvä oman pääoman tuotto vähällä velalla, tasainen tuloskyky, järkevä hinta) " +
+                        "ja Buffett's Alpha -tutkimus (laatu + halpuus) ennusteista – Buffett itse ei käyttänyt ennusteita, joten tämä on tulkinta. " +
+                        "ROE ennustevuoden omasta pääomasta; velkaantumisaste ennuste, varalla viimeisin tase (ei rahoitusyhtiöille); " +
+                        "tuloskyvyn tasaisuus = analyytikoiden ensi vuoden EPS-ennusteiden hajonta (ylin − alin) / keskiarvo; tulosennuste ei saa laskea. " +
+                        "Järjestys: ennuste-ROE:n ja tulostuoton (1 / ennuste-P/E) sijojen summa. Kilpailuetua ja johtoa ei voi laskea – ne jäävät sinun analyysiisi." else null,
+                    if (listOf(st.magic, st.pegy, st.buffett).count { it } > 1) "Useampi kaava: yhtiön on läpäistävä jokainen valittu kaava, järjestys sijojen keskiarvon mukaan." else null,
                     "Haku: koko maailma, ≥ 3 analyytikkoa tai Inderes, ei ennusteisiin perustuvia riskivaroituksia, 10 parasta.",
                 ).joinToString(" "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (st.cashMode) {
@@ -500,7 +518,7 @@ fun WorldScreenCard(
                     }
                     s.finishedAt?.let { if (s.results.isNotEmpty()) Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Button(onClick = onRun, enabled = st.regions.isNotEmpty()) {
-                        Text(if (s.results.isEmpty()) (if (st.magic && st.pegy) "Etsi molemmilla kaavoilla" else if (st.magic) "Etsi taikakaavalla" else if (st.pegy) "Etsi PEGY-kaavalla" else if (st.cashMode) "Etsi 5 parasta kassavirtaa" else if (st.beatMe) "Etsi parempia kuin minä" else if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
+                        Text(if (s.results.isEmpty()) (if (listOf(st.magic, st.pegy, st.buffett).count { it } > 1) "Etsi valituilla kaavoilla" else if (st.magic) "Etsi taikakaavalla" else if (st.pegy) "Etsi PEGY-kaavalla" else if (st.buffett) "Etsi Buffett-kaavalla" else if (st.cashMode) "Etsi 5 parasta kassavirtaa" else if (st.beatMe) "Etsi parempia kuin minä" else if (st.bestMode) "Etsi parhaat 5" else "Etsi ${st.count} parasta") else "Hae uudelleen")
                     }
                 }
             }
@@ -519,3 +537,60 @@ private fun limitsText(st: ScreenSettings): String = listOfNotNull(
     st.minEpsGrowth?.let { "EPS-kasvu ≥ " + ReturnModel.fmt1(it * 100).removeSuffix(",0") + " %/v" },
     st.minEpsTrend?.let { "EPS-suunta ≥ " + it.label.lowercase() },
 ).joinToString("") { " · $it" }
+
+/** Indeksien vertailu: Buffett-indikaattori ja tuotto-odotus samalla ennustemallilla kuin osakkeilla. */
+@Composable
+fun IndexCompareCard(s: IndexState, portfolio: List<Analysis>, onRun: () -> Unit, onCancel: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("📊 Indeksien vertailu", fontWeight = FontWeight.Bold)
+            Text("Buffett-indikaattori = maan osakemarkkinan markkina-arvo / BKT. BKT on IMF:n ennuste kuluvalle vuodelle; " +
+                "markkina-arvo = maan pörsseissä pääpörssinään listatut yhtiöt ≥ 50 milj. $ (rinnakkaislistaukset, kuten Apple Frankfurtissa, eivät kuulu maalle). " +
+                "Buffettin mukaan yli 100 % on kallis ja yli 140 % leikkiä tulella; pienissä maissa kansainväliset suuryhtiöt nostavat lukua (Sveitsi, Alankomaat, Tanska). " +
+                "Tuotto-odotus: indeksin suurimmat kotimaiset yhtiöt samalla ennustemallilla kuin osakkeesi, markkina-arvolla painotettuna " +
+                "(Yahoo ei anna indekseille ennusteita). Jäsenyys on likiarvo: suurimmat yhtiöt, ei virallinen lista.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when {
+                s.running -> {
+                    Text("${s.step} (${s.done}/${s.total})", fontSize = 13.sp)
+                    LinearProgressIndicator(progress = { if (s.total > 0) s.done.toFloat() / s.total else 0f }, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = onCancel) { Text("Keskeytä") }
+                }
+                else -> {
+                    s.error?.let { Text(it, color = Negative, fontSize = 13.sp) }
+                    s.result?.let { r ->
+                        val own = fi.suomivirveli.tuotto.IndexComparison.portfolio(portfolio)
+                        (r.rows + r.world + listOfNotNull(own)).forEach { x ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(x.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text(x.expected?.let { ReturnModel.pct(it) } ?: "–", color = returnColor(x.expected), fontWeight = FontWeight.Bold)
+                                }
+                                x.buffett?.let { b ->
+                                    Text("Buffett-indikaattori ${ReturnModel.pct0(b.ratio)} · markkina-arvo ${fmtInt((b.marketCapUsd / 1e9).toLong().toInt())} mrd $ / " +
+                                        "BKT ${b.gdpYear} (IMF-ennuste) ${fmtInt((b.gdpUsd / 1e9).toLong().toInt())} mrd $",
+                                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                        color = if (b.ratio > 1.4) Negative else if (b.ratio > 1.0) WarnColor else MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text(listOfNotNull(
+                                    x.dividend?.let { "osinko ${ReturnModel.fmt1(it * 100)} %" },
+                                    x.growth?.let { "kasvu ${ReturnModel.fmt1(it * 100)} %" },
+                                    x.valuation?.let { "arvostus ${ReturnModel.fmt1(it * 100)} %" },
+                                    x.pe?.let { "P/E ${ReturnModel.fmt1(it)}" },
+                                    "${x.withExpected}/${x.companies} yhtiötä (${x.note})",
+                                ).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (x.top.isNotEmpty() && x !== own) Text("Painavimmat: " + x.top.joinToString { "${it.first} ${ReturnModel.pct0(it.second)}" },
+                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (r.rateLimited) Text("⚠ Yahoo rajoitti hakuja: osa yhtiöistä jäi analysoimatta. Yritä muutaman minuutin päästä uudelleen – jo analysoidut tulevat välimuistista.",
+                            fontSize = 12.sp, color = WarnColor)
+                        if (r.failed.isNotEmpty()) Text("Ei saatu: ${r.failed.joinToString()}", fontSize = 12.sp, color = WarnColor)
+                    }
+                    s.finishedAt?.let { Text("Haettu $it · ${Disclaimer.SHORT}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Button(onClick = onRun) { Text(if (s.result == null) "Vertaa indeksejä" else "Hae uudelleen") }
+                }
+            }
+        }
+    }
+}

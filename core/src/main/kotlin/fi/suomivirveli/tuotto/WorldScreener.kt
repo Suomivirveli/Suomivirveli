@@ -91,11 +91,20 @@ data class ScreenSettings(
     val pegy: Boolean = false,
     /** PEGY:n kasvun yläraja (null = ei rajaa). */
     val pegyMaxGrowth: Double? = Formulas.DEFAULT_PEGY_MAX_GROWTH,
+    /** Buffett-henkinen laatu kohtuuhintaan (ennusteista); yhdistettävissä taikakaavaan ja PEGYyn. */
+    val buffett: Boolean = false,
+    /** Buffett-rajat (null = ei rajaa). */
+    val buffettMinRoe: Double? = 0.15,
+    val buffettMaxGearing: Double? = 0.5,
+    val buffettMaxDispersion: Double? = 0.3,
 ) {
+    val formulaMode: Boolean get() = magic || pegy || buffett
+    val buffettLimits: Formulas.BuffettLimits get() = Formulas.BuffettLimits(buffettMinRoe, buffettMaxGearing, buffettMaxDispersion)
+
     /** Asetukset, joilla haku oikeasti ajetaan: parhaat 5 / parempia kuin minä -tilassa kiinteät, muuten nämä. */
     fun effective(): ScreenSettings {
         val base = when {
-            magic || pegy -> formulaSettings(magic, pegy)
+            magic || pegy || buffett -> formulaSettings(magic, pegy, buffett)
             cashMode -> cashFive()
             beatMe -> beatMeSettings(my)
             bestMode -> bestFive()
@@ -104,7 +113,8 @@ data class ScreenSettings(
         // Käyttäjän valinnaiset kriteerit säilyvät erikoishaussakin
         return base.copy(minCapUsd = modeMinCapUsd ?: base.minCapUsd, noPolitical = noPolitical, noAdr = noAdr,
             modeMinCapUsd = modeMinCapUsd, cashMaxPayout = cashMaxPayout, cashMaxYield = cashMaxYield,
-            cashMaxGearing = cashMaxGearing, cashEpsNotFalling = cashEpsNotFalling, magic = magic, pegy = pegy, pegyMaxGrowth = pegyMaxGrowth)
+            cashMaxGearing = cashMaxGearing, cashEpsNotFalling = cashEpsNotFalling, magic = magic, pegy = pegy, pegyMaxGrowth = pegyMaxGrowth,
+            buffett = buffett, buffettMinRoe = buffettMinRoe, buffettMaxGearing = buffettMaxGearing, buffettMaxDispersion = buffettMaxDispersion)
     }
 
     /** Montako annetuista omista luvuista yhtiö ylittää, ja mitkä. */
@@ -206,9 +216,9 @@ data class ScreenSettings(
         }
 
         /** Kaavahaku: kaikki maat, markkina-arvo ≥ 1 mrd $ (muutettavissa), ≥ 3 analyytikkoa tai Inderes, kohtalainen luotettavuus, 10 parasta. */
-        fun formulaSettings(magic: Boolean, pegy: Boolean) = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null,
+        fun formulaSettings(magic: Boolean, pegy: Boolean, buffett: Boolean = false) = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null,
             regions = WorldScreener.REGIONS.map { it.code }.toSet(), minAnalysts = 3, includeInderes = true, count = 10,
-            sortMode = SortMode.EXPECTED, minReliability = Reliability.Level.MEDIUM, magic = magic, pegy = pegy)
+            sortMode = SortMode.EXPECTED, minReliability = Reliability.Level.MEDIUM, magic = magic, pegy = pegy, buffett = buffett)
 
         fun cashFive() = ScreenSettings(minCapUsd = 1e9, maxCapUsd = null, regions = WorldScreener.REGIONS.map { it.code }.toSet(),
             minAnalysts = 3, includeInderes = true, count = 5, sortMode = SortMode.DIVIDEND,
@@ -481,20 +491,169 @@ class WorldScreener(
             uniq.mapNotNull { a -> Formulas.pegy(a, st.pegyMaxGrowth)?.let { a to it } }.sortedBy { it.second.value }
                 .mapIndexed { i, p -> key(p.first) to ((i + 1) to p.second) }.toMap()
         } else emptyMap()
+        val buffettRank: Map<String, Pair<Int, Formulas.Buffett>> = if (st.buffett) {
+            val b = uniq.mapNotNull { a -> Formulas.buffett(a, st.buffettLimits).first?.let { a to it } }
+            val r1 = b.sortedByDescending { it.second.roe }.mapIndexed { i, p -> key(p.first) to i + 1 }.toMap()
+            val r2 = b.sortedByDescending { it.second.earningsYield }.mapIndexed { i, p -> key(p.first) to i + 1 }.toMap()
+            b.sortedBy { r1[key(it.first)]!! + r2[key(it.first)]!! }
+                .mapIndexed { i, p -> key(p.first) to ((i + 1) to p.second) }.toMap()
+        } else emptyMap()
         fun magicText(m: Formulas.Magic, r: Int) = "Taikakaava sija $r: tulostuotto EBIT/EV ${ReturnModel.fmt1(m.earningsYield * 100)}${NB}%, " +
             "pääoman tuotto ${ReturnModel.pct0(m.returnOnCapital).replace(" ", NB.toString())}"
         fun pegyText(p: Formulas.Pegy, r: Int) = "PEGY sija $r: ${ReturnModel.fmt2(p.value)} = P/E ${ReturnModel.fmt1(p.pe)} ÷ " +
             "(kasvu ${ReturnModel.fmt1(p.growth * 100)}${NB}%" + (if (st.pegyMaxGrowth != null && p.growth >= st.pegyMaxGrowth) " (yläraja)" else "") + " + osinko ${ReturnModel.fmt1(p.dividend * 100)}${NB}%)" +
             if (p.value < 1) " · alle 1" else ""
+        fun pct(x: Double) = ReturnModel.pct0(x).replace(" ", NB.toString())
+        fun buffettText(b: Formulas.Buffett, r: Int) = "Buffett sija $r: ennuste-ROE ${pct(b.roe)}, tulostuotto ${ReturnModel.fmt1(b.earningsYield * 100)}${NB}%" +
+            (b.gearing?.let { if (it < 0.005) ", nettokassa" else ", velkaant. ${pct(it)}" } ?: "") + (b.dispersion?.let { ", ennusteiden hajonta ${pct(it)}" } ?: "")
         uniq.mapNotNull { a ->
             val k = key(a)
-            val m = magicRank[k]; val p = pegyRank[k]
-            when {
-                st.magic && st.pegy -> if (m != null && p != null) Triple(a, (m.first + p.first) / 2.0, magicText(m.second, m.first) + " · " + pegyText(p.second, p.first)) else null
-                st.magic -> m?.let { Triple(a, it.first.toDouble(), magicText(it.second, it.first)) }
-                else -> p?.let { Triple(a, it.first.toDouble(), pegyText(it.second, it.first)) }
-            }
+            val parts = listOfNotNull(
+                if (st.magic) (magicRank[k] ?: return@mapNotNull null).let { it.first to magicText(it.second, it.first) } else null,
+                if (st.pegy) (pegyRank[k] ?: return@mapNotNull null).let { it.first to pegyText(it.second, it.first) } else null,
+                if (st.buffett) (buffettRank[k] ?: return@mapNotNull null).let { it.first to buffettText(it.second, it.first) } else null,
+            )
+            Triple(a, parts.sumOf { it.first }.toDouble() / parts.size, parts.joinToString(" · ") { it.second })
         }.sortedBy { it.second }.map { (a, avg, note) -> Ranked(0, a, avgRank = avg, note = note) }
+    }
+
+
+
+    /** Maiden seulontarivit (maa, rivi), suurimmasta alkaen; epäonnistuneet maat [failed]-listaan. */
+    private suspend fun scanRegions(regions: List<Region>, minCapUsd: Double, maxCapUsd: Double?, failed: MutableList<String>,
+                                    onProgress: (Progress) -> Unit): List<Pair<Region, YahooClient.ScreenRow>> {
+        val gate = Semaphore(4)
+        val doneRegions = AtomicInteger(0)
+        val scannedCount = AtomicInteger(0)
+        onProgress(Progress("Seulotaan pörssejä", 0, regions.size))
+        return coroutineScope {
+            regions.map { region ->
+                async {
+                    gate.withPermit {
+                        val fx = yahoo.fxRate("USD", region.currency)
+                        if (fx == null) { synchronized(failed) { failed += region.name }; return@withPermit emptyList() }
+                        // Alayksikkömaassa (Lontoo) Yahoon markkina-arvo voi olla puntina tai penneinä:
+                        // alaraja puntina ja yläraja penneinä = väljä haku, tarkka rajaus kutsujassa (capUsd).
+                        val minLocal = minCapUsd * fx
+                        val maxLocal = maxCapUsd?.let { it * fx * (if (region.minorUnits) 100 else 1) }
+                        val out = mutableListOf<Pair<Region, YahooClient.ScreenRow>>()
+                        var offset = 0
+                        var pages = 0
+                        while (pages < MAX_PAGES_PER_REGION && isActive) {
+                            val page = yahoo.screenPage(region.code, region.exchanges, minLocal, maxLocal, offset)
+                                ?: run { kotlinx.coroutines.delay(2000); yahoo.screenPage(region.code, region.exchanges, minLocal, maxLocal, offset) }
+                            if (page == null) { if (out.isEmpty()) synchronized(failed) { failed += region.name }; break }
+                            out += page.second.map { region to it }
+                            scannedCount.addAndGet(page.second.size)
+                            pages++; offset += 250
+                            if (page.second.size < 250 || offset >= page.first) break
+                        }
+                        onProgress(Progress("Seulotaan pörssejä · ${scannedCount.get()} yhtiötä", doneRegions.incrementAndGet(), regions.size))
+                        out
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+    }
+
+    /** Yksi seulontarivi täydellä mallilla (Yahoo + Inderes), välimuistin kautta. */
+    private fun analyzeRow(row: YahooClient.ScreenRow, inderesMap: Map<String, String>, norm: CurrencyNormalizer, fairPe: Double): Analysis {
+        val h = Holding(id = "scr-" + row.symbol, name = CompanyResolver.cleanName(row.name), symbol = row.symbol,
+            note = row.exchange, inderesSlug = "")
+        val f = fundCache.fresh(row.symbol)?.value
+            ?: runCatching { yahoo.fundamentals(row.symbol) }.getOrNull()
+                .also { if (!yahoo.rateLimited) fundCache[row.symbol] = Cached(it, System.currentTimeMillis()) }
+        val slug = inderesMap[row.symbol.uppercase()]
+        val est = slug?.let { s ->
+            estCache.fresh(s)?.value ?: runCatching { inderes.estimate(s) }.getOrNull()
+                .also { estCache[s] = Cached(it, System.currentTimeMillis()) }
+        }
+        val fn = f?.let { norm.fundamentals(it) }
+        val estN = est?.let { e -> fn?.currency?.let { norm.estimate(e, it) } ?: e }?.takeIf { norm.sameCompany(it, fn) }
+        return ReturnModel.analyze(h, fn, fairPe, null, listOfNotNull(estN))
+    }
+
+    /**
+     * Indeksien tuotto-odotukset samalla mallilla kuin osakkeilla: indeksin suurimmat kotimaiset yhtiöt
+     * analysoidaan ja painotetaan markkina-arvolla (indeksit ovat markkina-arvopainotettuja; Yahoo ei anna
+     * indekseille ennusteita). Lopuksi kaikki yhtiöt yhdessä = kehittyneet markkinat.
+     */
+    suspend fun compareIndices(
+        fairPe: Double = ReturnModel.DEFAULT_FAIR_PE,
+        onProgress: (Progress) -> Unit = {},
+    ): IndexComparison = withContext(Dispatchers.IO) {
+        val defs = IndexComparison.INDICES
+        // 0) Buffett-indikaattori: koko markkinan markkina-arvo (yhtiöt ≥ 50 milj. $, pääpörssin mukaan) / IMF:n BKT-ennuste
+        val failed = mutableListOf<String>()
+        val all = scanRegions(REGIONS, 5e7, null, failed, onProgress).distinctBy { it.second.symbol }
+        val bySymbol = all.associate { it.second.symbol to it.second }
+        val primary = IndexComparison.primaryListings(all.mapNotNull { (reg, r) ->
+            val cap = capUsd(r) ?: return@mapNotNull null
+            val fx = r.currency?.let { yahoo.fxRate(it, "USD") } ?: return@mapNotNull null
+            IndexComparison.Listing(reg.code, r.symbol, InderesClient.matchKey(CompanyResolver.cleanName(r.name)), cap,
+                (r.price ?: 0.0) * (r.avgVolume ?: 0.0) * fx, r.financialCurrency)
+        }, REGIONS.map { it.currency }.toSet())
+        val caps = IndexComparison.marketCaps(primary)
+        onProgress(Progress("Haetaan IMF:n BKT-ennusteet", 0, 1))
+        val gdp = runCatching { ImfClient().gdpUsdBillions() }.getOrNull()
+        val year = java.time.LocalDate.now().year
+        fun buffettOf(region: String): IndexComparison.BuffettIndicator? {
+            val (cap, n) = caps[region] ?: return null
+            val (g, y) = IndexComparison.gdp(gdp, region, year) ?: return null
+            return IndexComparison.BuffettIndicator(cap, g, y, n)
+        }
+        val inderesMap = inderesSymbols(onProgress)
+        val norm = CurrencyNormalizer(yahoo::fxRate)
+        // 1) Kunkin indeksin ehdokkaat: maan pääpörssilistaukset suurimmasta alkaen (rinnakkaislistaukset pois jo tässä)
+        val members: List<Pair<IndexComparison.Def, List<Pair<YahooClient.ScreenRow, Double>>>> = defs.map { d ->
+            d to primary.filter { it.region == d.region }.mapNotNull { l -> bySymbol[l.symbol]?.let { it to l.capUsd } }
+                .filter { (r, _) -> d.exchanges == null || r.exchangeCode in d.exchanges }
+                .sortedByDescending { it.second }.take(d.top * 3)
+        }
+        // 2) Analyysi markkina-arvojärjestyksessä, kunnes indeksillä on N kotimaista yhtiötä (kotimaa tulee
+        //    Yahoon yhtiötiedoista; ulkomaiset rinnakkaislistaukset ohitetaan). Jaetut yhtiöt analysoidaan kerran.
+        val analyzed = ConcurrentHashMap<String, Analysis>()
+        val agate = Semaphore(8)
+        val total = defs.sumOf { it.top }
+        val cnt = AtomicInteger(0)
+        onProgress(Progress("Analysoidaan indeksien yhtiöt", 0, total))
+        val chosen: List<Pair<IndexComparison.Def, List<Pair<Analysis, Double>>>> = coroutineScope {
+            members.map { (d, list) ->
+                async {
+                    val home = mutableListOf<Pair<Analysis, Double>>()
+                    val seen = HashSet<String>()
+                    for (chunk in list.sortedByDescending { it.second }.chunked(8)) {
+                        if (home.size >= d.top || yahoo.rateLimited || !isActive) break
+                        val got = chunk.map { (r, cap) ->
+                            async {
+                                agate.withPermit {
+                                    val an = analyzed[r.symbol] ?: analyzeRow(r, inderesMap, norm, fairPe).also { analyzed[r.symbol] = it }
+                                    an to cap
+                                }
+                            }
+                        }.awaitAll()
+                        for ((an, cap) in got) {
+                            if (home.size >= d.top) break
+                            if (!IndexComparison.isHome(d, an)) continue
+                            if (!seen.add(InderesClient.matchKey(an.holding.name))) continue   // A- ja B-osake kerran
+                            home += an to cap
+                            onProgress(Progress("Analysoidaan indeksien yhtiöt", cnt.incrementAndGet(), total))
+                        }
+                    }
+                    d to home.toList()
+                }
+            }.awaitAll()
+        }
+        val rows = chosen.map { (d, home) -> IndexComparison.aggregate(d.name, d.note, home)
+            .copy(buffett = if (d.exchanges == null) buffettOf(d.region) else null) }   // maakohtainen, ei Nasdaq-100:lle
+        val world = IndexComparison.aggregate("Kehittyneet markkinat yhteensä", "kaikki yllä olevat yhtiöt markkina-arvolla painotettuna",
+            chosen.flatMap { it.second }.distinctBy { it.first.holding.symbol }).let { w ->
+                val bs = REGIONS.mapNotNull { buffettOf(it.code) }
+                w.copy(buffett = if (bs.isEmpty()) null else IndexComparison.BuffettIndicator(bs.sumOf { it.marketCapUsd }, bs.sumOf { it.gdpUsd },
+                    bs.maxOf { it.gdpYear }, bs.sumOf { it.companies }))
+            }
+        IndexComparison(rows.sortedByDescending { it.expected ?: -1.0 }, world, yahoo.rateLimited,
+            (failed + members.filter { it.second.isEmpty() }.map { it.first.name } + (if (gdp == null) listOf("IMF:n BKT-ennusteet") else emptyList())).distinct())
     }
 
     /** Uusi rajapinta: kattava ja säädettävä haku. */
@@ -510,36 +669,8 @@ class WorldScreener(
         val failed = mutableListOf<String>()
 
         // 1) Kattava seulonta
-        val doneRegions = AtomicInteger(0)
-        val scannedCount = AtomicInteger(0)
-        onProgress(Progress("Seulotaan pörssejä", 0, regions.size))
-        val rows = coroutineScope {
-            regions.map { region ->
-                async {
-                    gate.withPermit {
-                        val fx = yahoo.fxRate("USD", region.currency)
-                        if (fx == null) { synchronized(failed) { failed += region.name }; return@withPermit emptyList() }
-                        // Alayksikkömaassa (Lontoo) Yahoon markkina-arvo voi olla puntina tai penneinä:
-                        // alaraja puntina ja yläraja penneinä = väljä haku, tarkka rajaus alla (capUsd).
-                        val minLocal = settings.minCapUsd * fx
-                        val maxLocal = settings.maxCapUsd?.let { it * fx * (if (region.minorUnits) 100 else 1) }
-                        val out = mutableListOf<YahooClient.ScreenRow>()
-                        var offset = 0
-                        var pages = 0
-                        while (pages < MAX_PAGES_PER_REGION && isActive) {
-                            val page = yahoo.screenPage(region.code, region.exchanges, minLocal, maxLocal, offset)
-                            if (page == null) { if (out.isEmpty()) synchronized(failed) { failed += region.name }; break }
-                            out += page.second
-                            scannedCount.addAndGet(page.second.size)
-                            pages++; offset += 250
-                            if (page.second.size < 250 || offset >= page.first) break
-                        }
-                        onProgress(Progress("Seulotaan pörssejä · ${scannedCount.get()} yhtiötä", doneRegions.incrementAndGet(), regions.size))
-                        out
-                    }
-                }
-            }.awaitAll().flatten()
-        }.distinctBy { it.symbol }
+        val rows = scanRegions(regions, settings.minCapUsd, settings.maxCapUsd, failed, onProgress).map { it.second }
+            .distinctBy { it.symbol }
             // Tarkka markkina-arvorajaus itse laskettuna (kurssi × osakemäärä, muunnettuna USD:ksi)
             .filter { r -> capUsd(r)?.let { c -> c >= settings.minCapUsd && (settings.maxCapUsd == null || c <= settings.maxCapUsd) } ?: true }
         if (rows.isEmpty()) throw IllegalStateException("Seulonta ei palauttanut yhtiöitä (Yahoo ei vastannut).")
@@ -563,19 +694,7 @@ class WorldScreener(
                 async {
                     agate.withPermit {
                         if (yahoo.rateLimited || !isActive) return@withPermit null
-                        val h = Holding(id = "scr-" + row.symbol, name = CompanyResolver.cleanName(row.name), symbol = row.symbol,
-                            note = row.exchange, inderesSlug = "")
-                        val f = fundCache.fresh(row.symbol)?.value
-                            ?: runCatching { yahoo.fundamentals(row.symbol) }.getOrNull()
-                                .also { if (!yahoo.rateLimited) fundCache[row.symbol] = Cached(it, System.currentTimeMillis()) }
-                        val slug = inderesMap[row.symbol.uppercase()]
-                        val est = slug?.let { s ->
-                            estCache.fresh(s)?.value ?: runCatching { inderes.estimate(s) }.getOrNull()
-                                .also { estCache[s] = Cached(it, System.currentTimeMillis()) }
-                        }
-                        val fn = f?.let { norm.fundamentals(it) }
-                        val estN = est?.let { e -> fn?.currency?.let { norm.estimate(e, it) } ?: e }?.takeIf { norm.sameCompany(it, fn) }
-                        val a = ReturnModel.analyze(h, fn, fairPe, null, listOfNotNull(estN))
+                        val a = analyzeRow(row, inderesMap, norm, fairPe)
                         onProgress(Progress("Analysoidaan seurannassa olevat", analyzedCount.incrementAndGet(), toAnalyze.size))
                         a
                     }
@@ -592,7 +711,7 @@ class WorldScreener(
                 (!settings.noAdr || !ScreenSettings.isAdr(a))                            // ADR:t pois (valinnainen); kotipörssin listaus jää
         }
         // Järjestys valitulla perusteella kaikkien ehdot täyttävien kesken (yhdistelmän sijat koko joukosta)
-        val ordered = if (settings.magic || settings.pegy) {
+        val ordered = if (settings.formulaMode) {
             formulaOrder(ok, settings, onProgress)
         } else if (settings.cashMode) {
             ok.filter { ScreenSettings.cashRisk(it, settings) == null }
